@@ -1,10 +1,8 @@
 import numpy as np
 import scipy
-from opt_einsum import contract
-from sklearn.utils.extmath import squared_norm
 
 
-def nnls(B, A, max_iter_optimizer=100, const=100.0):
+def nnls(B, A, max_iter_optimizer=None, const=100.0):
     """
     Non-negative Least Squares optimization.
     B = A @ X
@@ -50,7 +48,7 @@ def arch_einsum(param_tensors, tensor):
     equation = [f"{o}{i}," for o, i in zip(outer_symbols[:n], inner_symbols[:n])]
     equation = "".join(equation) + "".join(inner_symbols) + "->" + "".join(outer_symbols)
 
-    return contract(equation, *param_tensors, tensor, optimize="auto")
+    return np.einsum(equation, *param_tensors, tensor, optimize=True)
 
 
 def partial_arch_einsum(param_tensors, tensor, index: []):
@@ -72,41 +70,9 @@ def partial_arch_einsum(param_tensors, tensor, index: []):
     ]
     equation = "".join(equation) + "".join(inner_symbols) + "->" + "".join(res_equation)
 
-    return contract(equation, *param_tensors, tensor, optimize="auto")
-
-
-def generate_loss(X, A, B):
-    """
-    Generates a loss function based on the provided params A and B.
-    f(X, A_0, ..., A_n, B_0, ..., B_m)
-
-    It was designed to compute individual gradients with autograd, but
-    performance was not satisfactory.
-    """
-
-    # nombres dinámicos para los parámetros
-    params_A = [f"A_{i}" for i in range(len(A))]
-    params_B = [f"B_{i}" for i in range(len(B))]
-    params = ["X"] + params_A + params_B
-
-    # cuerpo de la nueva función en string
-    func_code = f"""
-def loss({", ".join(params)}):
-    A = [{", ".join(params_A)}]
-    B = [{", ".join(params_B)}]
-
-    return squared_norm(X - arch_einsum(A, arch_einsum(B, X)))
-"""
-
-    # crear un diccionario donde guardar la función
-    env = {
-        "squared_norm": squared_norm,
-        "arch_einsum": arch_einsum,
-    }
-    exec(func_code, env)
-    return env["loss"]
+    return np.einsum(equation, *param_tensors, tensor, optimize=True)
 
 
 def unfold(X, mode):
-    """Matricización modo-n (saca la dimensión mode a filas)."""
+    """Matrix with the dimension `mode` of X as rows, and the others as columns."""
     return np.reshape(np.moveaxis(X, mode, 0), (X.shape[mode], -1))
