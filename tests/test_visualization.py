@@ -70,6 +70,11 @@ def test_simplex_does_not_modify_user_params():
     assert vertices_kw == {"s": 10}
 
 
+def test_simplex_vertices_accept_c():
+    ax = simplex(COEFFICIENTS, vertices_kw={"c": COLORS})
+    np.testing.assert_array_equal(ax.collections[0].get_facecolor(), to_rgba_array(COLORS))
+
+
 def test_stacked_bar_colors_each_archetype():
     ax = stacked_bar(COEFFICIENTS, colors=COLORS)
     faces = [patch.get_facecolor() for patch in ax.patches[:: len(COEFFICIENTS)]]
