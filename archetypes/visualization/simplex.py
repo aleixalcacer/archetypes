@@ -2,135 +2,91 @@ from itertools import combinations
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib import rcParams
 
-from archetypes.visualization.utils import get_cmap, process_params
+from .utils import archetype_legend, archetype_style
 
 
 def simplex(
-    data,
-    show_axis=True,
-    axis_params=None,
-    show_vertices=True,
-    vertices_params=None,
-    return_vertices=False,
-    origin=(0, 0),
+    coefficients,
     ax=None,
+    colors=None,
+    labels=None,
+    legend=True,
+    edges_kw=None,
+    vertices_kw=None,
     **params,
 ):
     """
-    A simplex plot of *data* with multiple optional parameters to obtain a customized
-    visualization.
+    A simplex plot of the *coefficients*: each observation is a point placed among the archetypes.
+
+    With more than three archetypes the 2D projection is ambiguous, as different coefficients can
+    share the same position. Use :func:`stacked_bar` to read them exactly.
 
     Parameters
     ----------
-    data : numpy.ndarray
-        The data to plot.
-    show_axis : bool, optional
-        Whether to show the simplex axis, by default True.
-    axis_params : dict, optional
-        The parameters to pass to the axis plot. ax.plot(...,**axis_params)
-    show_vertices : bool, optional
-        Whether to show the simplex vertices, i.e., archetypes, by default True.
-    vertices_params : dict, optional
-        The parameters to pass to the vertices plot. ax.scatter(..., **vertices_params)
-    return_vertices : bool, optional
-        Whether to return the vertices of the simplex, by default False.
-    origin : tuple, optional
-        The origin of the simplex, by default (0, 0).
-    ax : matplotlib.axes.Axes, optional
-        The axes to plot on, by default None. If None, the current axes will be used.
+    coefficients : array-like of shape (n_samples, n_archetypes)
+        The coefficients to plot. They must be non-negative and each row must sum to 1.
+    ax : matplotlib.axes.Axes or None
+        The axes to plot on. If None, the current axes are used.
+    colors : list of colors, str, Colormap or None
+        One color per archetype, or a colormap. If None, the matplotlib color cycle is
+        used.
+    labels : list of str or None
+        One label per archetype. If None, their indices are used.
+    legend : bool, default=True
+        Whether to show the archetype legend.
+    edges_kw : dict or None
+        The parameters to pass to the edges plot. ax.plot(..., **edges_kw)
+        Use ``{"visible": False}`` to hide them.
+    vertices_kw : dict or None
+        The parameters to pass to the vertices plot, i.e., the archetypes.
+        ax.scatter(..., **vertices_kw). Use ``{"visible": False}`` to hide them.
     **params : dict, optional
-        The parameters to pass to the scatter plot. ax.scatter(..., **params)
+        The parameters to pass to the observations plot. ax.scatter(..., **params)
+        If `c` contains archetype indices and `cmap` is not given, each observation gets the color
+        of its archetype.
+
+    Returns
+    -------
+    matplotlib.axes.Axes
+        The axes with the plot.
     """
-    if not ax:
-        ax = plt.gca()
-
-    data = np.asarray(data)
-
-    # Ckeck if data is a simplex
-    if np.any(data < 0):
-        raise ValueError("data must be non-negative")
-    if not np.allclose(data.sum(axis=1), 1):
+    coefficients = np.asarray(coefficients)
+    if np.any(coefficients < 0):
+        raise ValueError("coefficients must be non-negative")
+    if not np.allclose(coefficients.sum(axis=1), 1):
         raise ValueError("rows must sum to 1")
 
-    m = data.shape[1]
-    n = data.shape[0]
+    if ax is None:
+        ax = plt.gca()
 
-    cmap = get_cmap()
+    n_archetypes = coefficients.shape[1]
+    colors, labels = archetype_style(n_archetypes, colors, labels)
 
-    # Compute the vertices of the simplex
-    theta = np.linspace(0, 2 * np.pi, m, endpoint=False)
-    x = np.cos(theta) + origin[0]
-    y = np.sin(theta) + origin[1]
+    # The first archetype is at the top
+    theta = np.pi / 2 + np.linspace(0, 2 * np.pi, n_archetypes, endpoint=False)
+    vertices = np.column_stack((np.cos(theta), np.sin(theta)))
 
-    vertices = np.stack((x, y), axis=1)
+    edges_kw = {"color": "black", "linewidth": 1, "zorder": 0, **(edges_kw or {})}
+    for edge in combinations(vertices, 2):
+        ax.plot(*np.transpose(edge), **edges_kw)
 
-    # Draw the simplex axis
-    if show_axis:
-        axis_params_default = {
-            "color": "black",
-            "linewidth": 1,
-            "linestyle": "-",
-            "zorder": 0,
-            "cmap": cmap,
-        }
+    vertices_kw = {"color": colors, "s": 100, "zorder": 2, **(vertices_kw or {})}
+    ax.scatter(*vertices.T, **vertices_kw)
 
-        axis_params = process_params(1, axis_params, axis_params_default)
+    if "c" not in params:
+        params.setdefault("color", "lightgray")
+    elif "cmap" not in params:
+        c = np.asarray(params["c"])
+        if c.ndim == 1 and np.issubdtype(c.dtype, np.integer):
+            if np.all((c >= 0) & (c < n_archetypes)):
+                params["c"] = colors[c]
+    ax.scatter(*(coefficients @ vertices).T, **params)
 
-        edges = combinations(vertices, 2)
-
-        for p1, p2 in edges:
-            x1, y1 = p1
-            x2, y2 = p2
-            ax.plot([x1, x2], [y1, y2], **axis_params)
-
-    # Draw the simplex vertices
-    if show_vertices:
-        vertices_params_default = {
-            "zorder": 2,
-            "s": getattr(rcParams, "lines.markersize", 50) * 2,
-            "label": "Archetypes",
-            "c": list(range(m)),
-            "cmap": cmap,
-        }
-
-        vertices_params = process_params(m, vertices_params, vertices_params_default)
-
-        ax.scatter(
-            *vertices.T,
-            **vertices_params,
-        )
-
-    # Project the points to 2D
-    points_projected = np.apply_along_axis(
-        lambda x: np.sum(x.reshape(-1, 1) * vertices, 0), 1, data
-    )
-
-    # Draw the points
-    params_default = {
-        "c": "lightgray",
-        "label": "Observations",
-        "cmap": cmap,
-    }
-
-    params = process_params(n, params, params_default)
-
-    ax.scatter(points_projected[:, 0], points_projected[:, 1], **params)
-
-    # TODO: Check this transformations
     ax.axis("off")
+    ax.set(aspect="equal", xlim=(-1.15, 1.15), ylim=(-1.15, 1.15))
 
-    we = ax.get_window_extent()
-    aspect = we.width / we.height
-
-    ax.set_aspect(1)
-
-    # set limits
-    y_min, y_max = ax.get_ylim()
-    ax.set_xlim(y_min * aspect, y_max * aspect)
-
-    if return_vertices:
-        return ax, vertices
+    if legend:
+        archetype_legend(ax, colors, labels)
 
     return ax

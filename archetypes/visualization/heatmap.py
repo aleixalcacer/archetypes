@@ -1,119 +1,105 @@
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import Polygon
+from matplotlib.patches import Rectangle
 
-from archetypes.processing import get_closest_n, sort_by_coefficients
+from archetypes.processing import sort_by_coefficients
+
+from .utils import archetype_legend, archetype_style
 
 
-def heatmap(data, coefficients=None, n=None, reorder=False, ax=None, **kwargs):
+def heatmap(
+    data,
+    coefficients=None,
+    ax=None,
+    colors=None,
+    labels=None,
+    legend=True,
+    reorder=False,
+    **params,
+):
     """
-    Plot a heatmap of the data.
+    A heatmap of the *data*.
 
-    If coefficients are provided, the heatmap is reordered according to the coefficients.
+    If coefficients are provided, rows and columns are grouped by their main archetype, which is
+    shown as a colored strip next to them. To show only the closest samples to each archetype, select
+    them first with :func:`archetypes.processing.get_closest_n`.
 
     Parameters
     ----------
-    data: np.ndarray
+    data : array-like of shape (n_rows, n_columns)
         The data to plot.
-    coefficients: list of np.ndarray or None, default=None
-        The coefficients to use for sorting the data. If None, no sorting is applied.
-    n: int or None, default=None
-        If provided, only the n closest samples to each archetype are shown. Requires
-        coefficients to be provided. If None, all samples are shown.
-    reorder: bool, optional
+    coefficients : list of two array-like or None
+        The coefficients of the rows and of the columns. If None, the data is not sorted.
+    ax : matplotlib.axes.Axes or None
+        The axes to plot on. If None, the current axes are used.
+    colors : list of two, str, Colormap or None
+        The colors of the row archetypes and of the column archetypes, or a colormap for both.
+        If None, the matplotlib color cycle is used.
+    labels : list of two lists of str or None
+        The labels of the row archetypes and of the column archetypes. If None, their indices are
+        used.
+    legend : bool, default=True
+        Whether to show the archetype legends. Only used if coefficients are provided.
+    reorder : bool, default=False
         Whether to reorder the archetypal groups by size.
-        Default is False.
-    ax: matplotlib.pyplot.axes or None
-        The axes to plot on. If None, a new figure and axes is created.
     **params : dict, optional
-        The parameters to pass to the matshow plot. ax.matshow(..., **params)
+        The parameters to pass to the heatmap. ax.matshow(..., **params)
+
     Returns
     -------
-    ax: matplotlib.pyplot.axes
-        The axes.
+    matplotlib.axes.Axes
+        The axes with the plot.
     """
-    if coefficients:
-        data, coefficients, perms = sort_by_coefficients(data, coefficients, reorder=reorder)
-        if n:
-            # Check n is a positive integer
-            if not isinstance(n, int):
-                raise ValueError(f"n must be an integer, got {type(n)}")
-            if n <= 0:
-                raise ValueError(f"n must be a positive integer, got {n}")
-
-            data, coefficients, perms_closest = get_closest_n(data, coefficients, n=n)
-            perms = [p[p_c] for p, p_c in zip(perms, perms_closest)]
-
-        labels = [np.argmax(c, axis=1) for c in coefficients]
-
-    else:
-        perms = [np.arange(data.shape[i]) for i in range(data.ndim)]
-        if n is not None:
-            raise ValueError("nclosest requires coefficients to be provided")
-        labels = None
-
     data = np.asarray(data)
-
-    # check data is 2D
     if data.ndim != 2:
         raise ValueError(f"data must be 2D, got {data.ndim}D")
 
+    if coefficients is not None:
+        if len(coefficients) != 2:
+            raise ValueError(f"coefficients must be a list of 2 arrays, got {len(coefficients)}")
+
+        # reorder permutes the archetypes, so take their indices from the original coefficients
+        groups = [np.argmax(c, axis=1) for c in coefficients]
+        data, _, perms = sort_by_coefficients(data, coefficients, reorder=reorder)
+        groups = [group[perm] for group, perm in zip(groups, perms)]
+
     if ax is None:
-        fig, ax = plt.subplots(figsize=(5, 5))
+        ax = plt.gca()
 
-    if "cmap" not in kwargs:
-        kwargs["cmap"] = "Greys"
-    if "aspect" not in kwargs:
-        kwargs["aspect"] = "auto"
+    ax.matshow(data, **{"cmap": "Greys", "aspect": "auto", "interpolation": "none", **params})
+    ax.set(xticks=[], yticks=[])
 
-    if labels is not None:
-        # check labels is a list of 2 arrays
-        if not isinstance(labels, list):
-            raise ValueError(f"labels must be a list of 2 arrays, got {type(labels)}")
+    if coefficients is None:
+        return ax
 
-        if len(labels) != 2:
-            raise ValueError(f"labels must be a list of 2 arrays, got {len(labels)} arrays")
+    if colors is None or not isinstance(colors, (list, tuple)):
+        colors = [colors, colors]
+    if labels is None:
+        labels = [None, None]
 
-        if not isinstance(labels[0], np.ndarray) or not isinstance(labels[1], np.ndarray):
-            raise ValueError(
-                f"labels must be a list of 2 arrays, got {type(labels[0])} and {type(labels[1])}"
-            )
-
-        labels_h = np.concatenate([labels[1].flatten()])
-        labels_v = np.concatenate([labels[0].flatten()])
-
-        polygon_kwargs = {"color": "k", "lw": 1}
-
-        for i in range(len(labels_h) - 1):
-            if labels_h[i] != labels_h[i + 1]:
-                line = Polygon(
-                    np.array([[i + 1, 0], [i + 1, data.shape[0]]]) - 0.5, **polygon_kwargs
-                )
-                ax.add_patch(line)
-
-        for i in range(len(labels_v) - 1):
-            if labels_v[i] != labels_v[i + 1]:
-                line = Polygon(
-                    np.array([[0, i + 1], [data.shape[1], i + 1]]) - 0.5, **polygon_kwargs
-                )
-                ax.add_patch(line)
-
-        # Add a rectangle to frame the data
-        rect = Polygon(
-            np.array(
-                [[0, 0], [data.shape[1], 0], [data.shape[1], data.shape[0]], [0, data.shape[0]]]
-            )
-            - 0.5,
-            fill=False,
-            **polygon_kwargs,
+    legends = []
+    for axis, group in enumerate(groups):
+        colors_i, labels_i = archetype_style(
+            np.shape(coefficients[axis])[1], colors[axis], labels[axis]
         )
-        ax.add_patch(rect)
+        edges = np.r_[0, np.flatnonzero(np.diff(group)) + 1, len(group)]
+        for start, end in zip(edges[:-1], edges[1:]):
+            # The strips are just outside the axes: rows on the left, columns on the top
+            if axis == 0:
+                box, transform = ((-0.04, start - 0.5), 0.03, end - start), ax.get_yaxis_transform()
+            else:
+                box, transform = ((start - 0.5, 1.01), end - start, 0.03), ax.get_xaxis_transform()
+            strip = Rectangle(
+                *box, color=colors_i[group[start]], lw=0, transform=transform, clip_on=False
+            )
+            ax.add_artist(strip)
+        for edge in edges[1:-1]:
+            (ax.axhline if axis == 0 else ax.axvline)(edge - 0.5, color="black", linewidth=1)
+        legends.append((colors_i, labels_i))
 
-    ax.matshow(data, interpolation="none", **kwargs)
-
-    # ax.set_aspect("auto")
-
-    ax.set_xticks([])
-    ax.set_yticks([])
+    if legend:
+        rows, columns = legends
+        ax.add_artist(archetype_legend(ax, *rows, title="Row archetypes"))
+        archetype_legend(ax, *columns, title="Column archetypes", loc="lower left")
 
     return ax

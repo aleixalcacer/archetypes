@@ -1,121 +1,46 @@
+import warnings
+
 import matplotlib as mpl
 import numpy as np
-from matplotlib.cm import ScalarMappable
-from matplotlib.colors import Normalize, is_color_like, to_rgba_array
+from matplotlib.colors import Colormap, to_rgba_array
+from matplotlib.lines import Line2D
 
 
-def create_palette(saturation, value, n_colors, int_colors=3):
-    hue = np.linspace(0, 1, n_colors, endpoint=False)
-    hue = np.hstack([hue[i::int_colors] for i in range(int_colors)])
-    saturation = np.full(n_colors, saturation)
-    value = np.full(n_colors, value)
-    # convert to RGB
-    c = mpl.colors.hsv_to_rgb(np.vstack([hue, saturation, value]).T)
-    # Create palette
-    palette = mpl.colors.ListedColormap(c)
-    return palette
+def archetype_style(n, colors=None, labels=None):
+    """Return the RGBA color and the label of each of the *n* archetypes."""
+    if colors is None:
+        cycle = mpl.rcParams["axes.prop_cycle"].by_key().get("color", ["black"])
+        if n > len(cycle):
+            warnings.warn(
+                f"{n} archetypes share {len(cycle)} colors, pass colors (e.g. 'viridis') to "
+                "tell them apart",
+                stacklevel=3,
+            )
+        colors = [cycle[i % len(cycle)] for i in range(n)]
+    elif isinstance(colors, (str, Colormap)):
+        colors = mpl.colormaps.get_cmap(colors)(np.linspace(0, 1, n))
+    colors = to_rgba_array(colors)
+    labels = [str(i) for i in range(n)] if labels is None else list(labels)
+
+    if len(colors) != n:
+        raise ValueError(f"colors must have one color per archetype ({n}), got {len(colors)}")
+    if len(labels) != n:
+        raise ValueError(f"labels must have one label per archetype ({n}), got {len(labels)}")
+    return colors, labels
 
 
-cmap = mpl.pyplot.get_cmap("viridis")  # default colormap for plots
-
-
-def get_cmap():
-    """Get the default colormap for plots."""
-    return cmap
-
-
-def set_cmap(name):
-    """Set the default colormap for plots."""
-    global cmap
-    cmap = mpl.pyplot.get_cmap(name)
-    return cmap
-
-
-def map_colors(c, n, cmap="viridis", vmin=None, vmax=None):
-    """
-    Map values to RGBA colors like matplotlib.scatter(c=...).
-
-    Parameters:
-        c : array-like
-            Numeric, categorical, or color-like values.
-        cmap : str or Colormap
-            Colormap name or object.
-        vmin, vmax : float
-            Min/max for numeric normalization.
-
-    Returns:
-        colors : np.ndarray of shape (N, 4)
-    """
-    c = np.atleast_1d(np.array(c))
-
-    # Check if len(c) == 1 or len(c) == n
-    if c.shape[0] == 1:
-        c = np.repeat(c, n)
-    elif c.shape[0] != n:
-        raise ValueError(f"Length of c must be 1 or {n}, got {len(c)}.")
-
-    # Case 1: all color-like strings ("red", "#123456")
-    if np.all([is_color_like(ci) for ci in c]):
-        return to_rgba_array(c)
-
-    # Case 2: numeric values
-    elif np.issubdtype(c.dtype, np.number):
-        if vmin is None:
-            vmin = np.min(c)
-        if vmax is None:
-            vmax = np.max(c)
-        norm = Normalize(vmin=vmin, vmax=vmax, clip=True)
-        sm = ScalarMappable(norm=norm, cmap=cmap)
-        return sm.to_rgba(c)
-
-    # Case 3: categorical / string values
-    else:
-        _, indices = np.unique(c, return_inverse=True)
-
-        if vmin is None:
-            vmin = np.min(indices)
-        if vmax is None:
-            vmax = np.max(indices)
-
-        norm = Normalize(vmin=vmin, vmax=vmax, clip=True)
-        sm = ScalarMappable(norm=norm, cmap=cmap)
-        return sm.to_rgba(indices)
-
-
-def process_params(n, params, params_default):
-    """
-    Process parameters by setting defaults where not provided.
-
-    Parameters
-    ----------
-    params : dict or None
-        User-provided parameters.
-    params_default : dict
-        Default parameters.
-
-    Returns
-    -------
-    dict
-        Processed parameters with defaults applied.
-    """
-    if params is None:
-        params = params_default
-
-    if "color" in params:
-        params_default.pop("c", None)
-
-    for k, v in params_default.items():
-        params.setdefault(k, v)
-
-    if "c" in params:
-        params["c"] = map_colors(params["c"], n, cmap=params["cmap"])
-
-    if "color" in params:
-        params["color"] = map_colors(params["color"], n, cmap=params["cmap"])
-
-    if "edgecolor" in params:
-        params["edgecolor"] = map_colors(params["edgecolor"], n, cmap=params["cmap"])
-
-    params.pop("cmap", None)
-
-    return params
+def archetype_legend(ax, colors, labels, title="Archetypes", loc="upper left"):
+    """Draw the archetype legend, outside the axes on the right."""
+    handles = [
+        Line2D([], [], linestyle="", marker="o", markersize=8, color=color, label=label)
+        for color, label in zip(colors, labels)
+    ]
+    return ax.legend(
+        handles=handles,
+        title=title,
+        loc=loc,
+        bbox_to_anchor=(1.02, 1 if loc == "upper left" else 0),
+        borderaxespad=0,
+        frameon=False,
+        alignment="left",
+    )
