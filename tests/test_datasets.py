@@ -118,3 +118,19 @@ def test_get_closest(shape, n, threshold):
 
     for c in coeff_t:
         assert np.all(c.max(axis=1) >= threshold)
+
+
+@pytest.mark.parametrize("generator", [0, np.random.default_rng(0), np.random.RandomState(0)])
+def test_labels_are_the_closest_archetypes(generator):
+    # with these archetypes, the data are the coefficients
+    data, labels, _ = make_archetypal_dataset(np.eye(4), (300,), generator=generator)
+
+    assert labels[0].shape == (300,)
+    np.testing.assert_array_equal(labels[0], data.argmax(axis=1))
+
+
+def test_processing_exports():
+    import archetypes.processing
+
+    for name in archetypes.processing.__all__:
+        assert hasattr(archetypes.processing, name)

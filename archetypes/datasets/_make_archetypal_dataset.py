@@ -18,7 +18,7 @@ def make_archetypal_dataset(archetypes, shape, alpha=1.0, noise=0.0, generator=N
         The concentration parameter of the Dirichlet distribution.
     noise : float, default=0.
         The standard deviation of the gaussian noise.
-    generator : int, Generator instance or None, default=None
+    generator : int, Generator, RandomState or None, default=None
         Determines random number generation for dataset creation. Pass an int
         for reproducible output across multiple function calls.
 
@@ -27,7 +27,9 @@ def make_archetypal_dataset(archetypes, shape, alpha=1.0, noise=0.0, generator=N
     np.ndarray
         The dataset.
     list of np.ndarray
-        The labels for each dimension.
+        The closest archetype of each sample, for each dimension.
+    list of np.ndarray
+        The permutations that sorted the dataset by these labels.
     """
     ndim = len(shape)
     arch_ndim = archetypes.ndim
@@ -48,7 +50,7 @@ def make_archetypal_dataset(archetypes, shape, alpha=1.0, noise=0.0, generator=N
         for size, n in zip(sizes, n_archetypes)
     ]
 
-    new_labels = [np.zeros(size) for size in shape]
+    new_labels = [np.zeros(size, dtype=int) for size in shape]
 
     A = [np.zeros((s_i, a_i)) for s_i, a_i in zip(shape, n_archetypes)]
 
@@ -68,6 +70,6 @@ def make_archetypal_dataset(archetypes, shape, alpha=1.0, noise=0.0, generator=N
     X += generator.normal(0, noise, size=X.shape)
 
     # Sort the dataset by the labels
-    X, info, perms = sort_by_labels(X, new_labels)
+    X, labels, perms = sort_by_labels(X, new_labels)
 
     return X, labels, perms

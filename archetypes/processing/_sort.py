@@ -80,6 +80,6 @@ def sort_by_labels(data, labels, reorder=False):
 
     data, coefficients, perms = sort_by_coefficients(data, coefficients, reorder=reorder)
 
-    labels = [label[perm] for label, perm in zip(labels, perms)]
+    labels = [label[perm].ravel() for label, perm in zip(labels, perms)]
 
     return data, labels, perms
