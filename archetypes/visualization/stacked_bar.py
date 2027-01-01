@@ -1,103 +1,58 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from .utils import get_cmap, process_params
+from archetypes.processing import sort_by_coefficients
+
+from .utils import archetype_legend, archetype_style
 
 
-def stacked_bar(
-    points,
-    ax=None,
-    **params,
-):
+def stacked_bar(coefficients, ax=None, colors=None, labels=None, legend=True, sort=True, **params):
     """
-    A stacked bar plot of *points* with multiple optional parameters to obtain a customized
-    visualization.
+    A stacked bar plot of the *coefficients*: each bar is an observation, split by archetype.
 
     Parameters
     ----------
-    points : numpy.ndarray
-        The points to plot.
-    ax : matplotlib.pyplot.axes or None
-        The axes to plot on. If None, the current axes will be used.
+    coefficients : array-like of shape (n_samples, n_archetypes)
+        The coefficients to plot.
+    ax : matplotlib.axes.Axes or None
+        The axes to plot on. If None, the current axes are used.
+    colors : list of colors, str, Colormap or None
+        One color per archetype, or a colormap. If None, the matplotlib color cycle is
+        used.
+    labels : list of str or None
+        One label per archetype. If None, their indices are used.
+    legend : bool, default=True
+        Whether to show the archetype legend.
+    sort : bool, default=True
+        Whether to group the observations by their main archetype. If False, their order is kept.
     **params : dict, optional
         The parameters to pass to the bar plot. ax.bar(..., **params)
 
     Returns
     -------
-    matplotlib.pyplot.axes
+    matplotlib.axes.Axes
         The axes with the plot.
     """
-    if not ax:
+    if ax is None:
         ax = plt.gca()
 
-    points = np.asarray(points)
-    m = points.shape[0]
-    n = points.shape[1]
+    coefficients = np.asarray(coefficients)
+    if sort:
+        coefficients, _, _ = sort_by_coefficients(coefficients, [coefficients])
+    n_samples, n_archetypes = coefficients.shape
+    colors, labels = archetype_style(n_archetypes, colors, labels)
 
-    labels = np.arange(m)
+    params = {"width": 1, **params}
+    bottom = np.zeros(n_samples)
+    for heights, color in zip(coefficients.T, colors):
+        ax.bar(np.arange(n_samples), heights, bottom=bottom, color=color, **params)
+        bottom += heights
 
-    cmap = get_cmap()
+    ax.spines[:].set_visible(False)
+    ax.set(xlabel="Samples", ylabel="Mixture Coefficients", xticks=[], yticks=[])
+    ax.margins(0)
 
-    params_default = {
-        "width": 1,
-        "cmap": cmap,
-        "c": range(n),
-        "label": "Archetypes",
-    }
-
-    if "edgecolor" not in params:
-        if "color" in params:
-            params["edgecolor"] = params["color"].copy()
-        elif "c" in params:
-            params["edgecolor"] = params["c"].copy()
-        else:
-            params_default["edgecolor"] = range(n)
-
-    # check if cmap is in params, otherwise use default
-    params = process_params(n, params, params_default)
-    edgecolor = params.pop("edgecolor")
-    if "color" in params:
-        color = params.pop("color")
-    else:
-        color = params.pop("c")
-    color[:, -1] = 0.5  # set alpha to 0.5
-
-    label = params.pop("label")
-
-    # Plot the points
-    bottom = np.zeros(m)
-    for j in range(n):
-        _ = ax.bar(
-            labels,
-            points[:, j],
-            bottom=bottom,
-            color=color[j],
-            edgecolor=edgecolor[j],
-            label=label if j == 0 else None,
-            **params,
-        )
-
-        bottom += points[:, j]
-
-    # remove background
-    ax.set_facecolor("none")
-
-    # Set the labels
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    ax.spines["left"].set_visible(False)
-    ax.spines["bottom"].set_visible(False)
-
-    ax.set_ylabel("Mixture Coefficients")
-    ax.set_xlabel("Samples")
-    ax.set_yticks([])
-    # Show percentage on y-axis
-    ax.set_yticklabels([])
-    ax.set_xticks([])
-    ax.set_xticklabels([])
-
-    # set axis limits
-    ax.axis("on")
-    ax.set_aspect("auto")
+    if legend:
+        archetype_legend(ax, colors, labels)
 
     return ax
