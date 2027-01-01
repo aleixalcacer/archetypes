@@ -22,10 +22,7 @@ This section provides an overview of the main algorithms implemented in the `arc
    AA
    KernelAA
    FairAA
-   FairKernelAA
    ADA
-   BiAA
-   SymmetricBiAA
    NAA
 
 

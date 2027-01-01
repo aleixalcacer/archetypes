@@ -18,6 +18,8 @@ class NAA(TransformerMixin, BaseEstimator):
     """
     N-dimensional archetype Analysis.
 
+    With two dimensions, it is biarchetype analysis (https://doi.org/10.1109/tpami.2024.3400730).
+
     Parameters
     ----------
     n_archetypes: tuple
@@ -205,7 +207,7 @@ class NAA(TransformerMixin, BaseEstimator):
         A : ndarray of shape (n_samples, n_archetypes)
             X transformed in the new space.
         """
-        raise NotImplementedError("NiAA does not support transform, use fit_transform instead.")
+        raise NotImplementedError("NAA does not support transform, use fit_transform instead.")
 
     @_fit_context(prefer_skip_nested_validation=True)
     def fit_transform(self, X, y=None):

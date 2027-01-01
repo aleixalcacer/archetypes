@@ -6,9 +6,7 @@ from archetypes.numpy import (
     NAA,
     BiAA,
     FairAA,
-    FairKernelAA,
     KernelAA,
-    SymmetricBiAA,
 )
 
 __all__ = [
@@ -16,10 +14,8 @@ __all__ = [
     "BiAA",
     "NAA",
     "ADA",
-    "SymmetricBiAA",
     "FairAA",
     "KernelAA",
-    "FairKernelAA",
 ]
 
 __version__ = version("archetypes")
