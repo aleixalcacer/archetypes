@@ -34,15 +34,6 @@ def nnls(B, A, max_iter_optimizer=100, const=100.0):
     return X
 
 
-def einsum(params):
-    n = len(params)
-    letters = [chr(i) for i in range(97, 97 + n + 1)]
-    symbols = letters
-    equation = [f"{o}{i}," for o, i in zip(symbols[:n], symbols[1:])]
-    equation = "".join(equation)[:-1] + "->" + f"{symbols[0]}{symbols[-1]}"
-    return contract(equation, *params, optimize="auto")
-
-
 def arch_einsum(param_tensors, tensor):
     n = len(param_tensors)
     diff = tensor.ndim - n

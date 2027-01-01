@@ -1,15 +1,170 @@
+"""Checks that every estimator must pass."""
+
+import numpy as np
 import pytest
-from sklearn.utils.estimator_checks import check_estimator
+from sklearn.utils.estimator_checks import parametrize_with_checks
 
-# from archetypes.sklearn import AA
+from archetypes import AA, ADA, NAA, FairAA, KernelAA
+
+X = np.random.default_rng(0).uniform(size=(30, 5))
+Z = np.where(np.arange(30) < 10, 2.0, -1.0)[:, None]  # centered
+
+ESTIMATORS = {
+    "AA": (AA, 3, {}),
+    "ADA": (ADA, 3, {}),
+    "KernelAA": (KernelAA, 3, {}),
+    "FairAA": (FairAA, 3, {"Z": Z}),
+    "NAA": (NAA, (3, 2), {}),
+}
+GRADIENT = ["AA", "KernelAA", "FairAA", "NAA"]
 
 
-@pytest.mark.parametrize(
-    "Estimator",
-    [
-        # AA,
-        # BiAA,
-    ],
-)
-def test_all_estimators(Estimator):
-    return check_estimator(Estimator())
+def as_list(A):
+    return A if isinstance(A, list) else [A]
+
+
+@parametrize_with_checks([AA(2), AA(2, method="nnls"), ADA(2), KernelAA(2)])
+def test_scikit_learn_api(estimator, check):
+    check(estimator)
+
+
+@pytest.mark.parametrize("name", ESTIMATORS)
+def test_defaults(name):
+    Estimator, k, data = ESTIMATORS[name]
+    model = Estimator(k, random_state=0).fit(X, **data)
+
+    for V in as_list(model.coefficients_) + as_list(model.arch_coefficients_):
+        assert V.min() >= 0
+        np.testing.assert_allclose(V.sum(axis=1), 1)
+    for A, labels in zip(as_list(model.coefficients_), as_list(model.labels_)):
+        np.testing.assert_array_equal(labels, A.argmax(axis=1))
+    assert model.n_iter_ == len(model.loss_) - 1
+
+
+@pytest.mark.parametrize("name", ["AA", "ADA", "FairAA", "NAA"])
+def test_rss_is_the_residual_sum_of_squares(name):
+    Estimator, k, data = ESTIMATORS[name]
+    model = Estimator(k, random_state=0).fit(X, **data)
+
+    if name == "NAA":
+        approximation = model.A_[0] @ model.archetypes_ @ model.A_[1].T
+    else:
+        approximation = model.A_ @ model.archetypes_
+    np.testing.assert_allclose(model.rss_, np.sum((X - approximation) ** 2))
+
+
+@pytest.mark.parametrize("name", ["AA", "ADA", "KernelAA", "FairAA", "NAA"])
+def test_one_archetype(name):
+    Estimator, k, data = ESTIMATORS[name]
+    model = Estimator((1, 1) if name == "NAA" else 1, random_state=0).fit(X, **data)
+
+    mean = X.mean() if name == "NAA" else X.mean(axis=0)
+    if name == "ADA":  # archetypoids are samples
+        mean = X[np.argmin(np.sum((X - mean) ** 2, axis=1))]
+    np.testing.assert_allclose(model.archetypes_.squeeze(), mean)
+
+
+@pytest.mark.parametrize("method", ["pgd", "pseudo_pgd"])
+@pytest.mark.parametrize("name", GRADIENT)
+def test_loss_never_increases(name, method):
+    Estimator, k, data = ESTIMATORS[name]
+    model = Estimator(k, method=method, random_state=0).fit(X, **data)
+
+    assert model.n_iter_ > 2
+    assert np.all(np.diff(model.loss_) <= 0)
+
+
+@pytest.mark.parametrize("method", ["pgd", "pseudo_pgd"])
+@pytest.mark.parametrize("scale", [2.0**-10, 2.0**10])
+@pytest.mark.parametrize("name", GRADIENT)
+def test_does_not_depend_on_units(name, scale, method):
+    Estimator, k, data = ESTIMATORS[name]
+    params = {"method": method, "random_state": 0}
+    if name == "KernelAA":
+        params["kernel"] = "linear"
+    scaled_data = {"Z": Z * scale} if data else {}
+
+    model = Estimator(k, **params).fit(X, **data)
+    scaled = Estimator(k, **params).fit(X * scale, **scaled_data)
+
+    for A, A_scaled in zip(as_list(model.coefficients_), as_list(scaled.coefficients_)):
+        np.testing.assert_allclose(A_scaled, A)
+
+
+@pytest.mark.parametrize("init", ["uniform", "furthest_sum", "furthest_first", "aa_plus_plus"])
+@pytest.mark.parametrize("name", ESTIMATORS)
+def test_init(name, init):
+    if name == "KernelAA" and init in ("furthest_first", "aa_plus_plus"):
+        pytest.skip("not available in the feature space")
+    Estimator, k, data = ESTIMATORS[name]
+    model = Estimator(k, init=init, n_init=2, save_init=True, random_state=0).fit(X, **data)
+
+    for B in as_list(model.B_init_):
+        assert len(set(B.argmax(axis=1))) == len(B)
+    assert model.archetypes_init_.shape == model.archetypes_.shape
+
+
+@pytest.mark.parametrize("name", ["AA", "KernelAA"])
+def test_transform_does_not_depend_on_the_batch(name):
+    model = ESTIMATORS[name][0](3, random_state=0).fit(X)
+
+    one_by_one = np.vstack([model.transform(x[None]) for x in X])
+
+    np.testing.assert_allclose(model.transform(X), one_by_one, atol=1e-10)
+
+
+def test_transform_far_from_the_origin():
+    model = AA(3, random_state=0).fit(X)
+    shifted = AA(3, random_state=0).fit(X + 1000)
+    shifted.archetypes_ = model.archetypes_ + 1000
+
+    np.testing.assert_allclose(shifted.transform(X + 1000), model.transform(X), atol=1e-3)
+
+
+@pytest.mark.parametrize("name", ["AA", "KernelAA", "FairAA"])
+def test_transform_is_as_good_as_fit(name):
+    Estimator, k, data = ESTIMATORS[name]
+    params = {"kernel": "linear"} if name == "KernelAA" else {}
+    model = Estimator(k, random_state=0, **params).fit(X, **data)
+    D = model.archetypes_
+
+    def loss(A):
+        fairness = 200 * np.sum((Z.T @ A) ** 2) if name == "FairAA" else 0
+        return np.sum((X - A @ D) ** 2) + fairness
+
+    assert loss(model.transform(X, **data)) <= loss(model.A_) * (1 + 1e-4)
+
+
+def test_linear_kernel_and_no_fairness_are_AA():
+    params = {"n_archetypes": 3, "random_state": 0}
+    expected = AA(**params).fit(X).archetypes_
+
+    np.testing.assert_allclose(KernelAA(kernel="linear", **params).fit(X).archetypes_, expected)
+    np.testing.assert_allclose(FairAA(fairness_const=0, **params).fit(X, Z=Z).archetypes_, expected)
+
+
+@pytest.mark.parametrize("kernel", ["linear", "poly", "rbf", "sigmoid"])
+def test_kernels(kernel):
+    model = KernelAA(3, kernel=kernel, random_state=0).fit(X)
+    assert model.transform(X).shape == (30, 3)
+
+
+def test_kernel_params_are_used():
+    rss = [KernelAA(3, kernel_params={"gamma": g}, random_state=0).fit(X).rss_ for g in (0.01, 10)]
+    assert rss[0] < rss[1] / 10
+
+
+def test_fairness_reduces_the_dependence_on_Z():
+    fair = [FairAA(3, fairness_const=c, random_state=0).fit(X, Z=Z) for c in (0, 200)]
+    dependence = [np.sum((Z.T @ model.A_) ** 2) for model in fair]
+    assert dependence[1] < dependence[0] / 100
+
+
+def test_fairness_needs_Z():
+    with pytest.raises(ValueError, match="sensitive features"):
+        FairAA(3).fit(X)
+
+
+def test_NAA_needs_one_number_of_archetypes_per_dimension():
+    with pytest.raises(ValueError, match="one value for each"):
+        NAA((3, 2)).fit(np.ones((5, 5, 5)))
