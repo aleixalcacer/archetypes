@@ -15,7 +15,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
         os: [ubuntu-latest, windows-latest, macos-latest]
 
     steps:
@@ -32,7 +32,19 @@ jobs:
         uv build
     - name: Test with pytest
       run: |
-        uv run pytest tests
+        uv run pytest tests --cov=archetypes --cov-branch --cov-report=term-missing --cov-fail-under=95
     - name: Run pre-commit
       run: |
         uv run pre-commit run --all-files
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v5
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v7
+      with:
+        python-version: "3.12"
+    - name: Build the documentation
+      run: |
+        uv run --group docs sphinx-build -b html docs docs/_build/html
