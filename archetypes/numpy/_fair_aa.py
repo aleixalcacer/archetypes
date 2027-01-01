@@ -8,17 +8,7 @@ from sklearn.utils.extmath import squared_norm
 from sklearn.utils.validation import check_is_fitted
 
 from ._base import BaseAA
-from ._pgd import (
-    ProjectedGradientStep,
-    fit_gram,
-    initial_coefficients,
-    iterate,
-    make_gram_dot,
-    penalty,
-    quadratic_loss,
-    sq_norm,
-    update_A,
-)
+from ._pgd import centered_gram, fit_gram, solve_coefficients
 
 
 class FairAA(BaseAA):
@@ -125,9 +115,9 @@ class FairAA(BaseAA):
         """Z such that the penalty is ``||Z.T @ A||^2``."""
         if Z is None:
             raise ValueError("FairAA needs the sensitive features Z.")
-        Z = check_array(Z, dtype=X.dtype, input_name="Z")
+        Z = check_array(Z, dtype=np.float64, input_name="Z")
         check_consistent_length(X, Z)
-        return np.sqrt(self.fairness_const).astype(X.dtype) * Z
+        return np.sqrt(self.fairness_const) * Z
 
     def fit(self, X, y=None, Z=None):
         """
@@ -176,13 +166,12 @@ class FairAA(BaseAA):
         return self._fit(X, Z=self._scaled_Z(X, Z))
 
     def _solve(self, X, A, B, rng, Z):
-        loss = fit_gram(
-            A, B, make_gram_dot(X), sq_norm(X), method=self.method, Z=Z, **self._solver_params()
-        )
-        return A, B, loss
+        params = self._solver_params()
+        return A, B, *fit_gram(A, B, *centered_gram(X), method=self.method, Z=Z, **params)
 
-    def _rss(self, X, A, loss):
-        return squared_norm(X - A @ self.archetypes_)
+    def _rss(self, X, A, B, loss):
+        X = X.astype(np.float64)
+        return squared_norm(X - A @ (B @ X))
 
     def transform(self, X, Z):
         """
@@ -207,16 +196,7 @@ class FairAA(BaseAA):
         X = self._validate_data(X, reset=False)
         Z = self._scaled_Z(X, Z)
 
-        D = self.archetypes_
-        XDt, gram, X_norm = X @ D.T, D @ D.T, sq_norm(X)
-        A = initial_coefficients(XDt, gram)
-        loss = quadratic_loss(X_norm, A, XDt, A.T @ A, gram) + penalty(Z, A)
-        step = ProjectedGradientStep(self.method, **(self.method_params or {}))
-
-        def update():
-            nonlocal loss
-            loss = update_A(step, A, XDt, gram, X_norm, loss, Z)
-            return loss
-
-        iterate(update, loss, max_iter=self.max_iter, tol=self.tol)
-        return A
+        origin = self.archetypes_.mean(axis=0, dtype=np.float64)
+        D = self.archetypes_ - origin
+        A = solve_coefficients(X @ D.T - origin @ D.T, D @ D.T, Z)
+        return A.astype(X.dtype)

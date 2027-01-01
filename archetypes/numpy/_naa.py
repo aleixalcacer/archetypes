@@ -110,8 +110,10 @@ class NAA(BaseAA):
         return A
 
     def _solve(self, X, A, B, rng):
-        loss = _fit_modes(X, A, B, method=self.method, **self._solver_params())
-        return A, B, loss
+        # the origin does not change the loss, which is more accurate around the mean
+        X = X.astype(np.float64)
+        X -= X.mean()
+        return A, B, *_fit_modes(X, A, B, method=self.method, **self._solver_params())
 
 
 def _fit_modes(X, A, B, *, method, max_iter, tol, verbose, **params):

@@ -6,7 +6,7 @@ from ._pgd import iterate
 
 
 def fit_nnls(X, A, B, *, max_iter, tol, verbose, **params):
-    """Alternate the NNLS solutions for A and B. Returns A, B and the loss at each iteration."""
+    """Alternate the NNLS solutions for A and B. Returns A, B, the losses and whether they converged."""
     archetypes = B @ X
 
     def update():
@@ -17,5 +17,9 @@ def fit_nnls(X, A, B, *, max_iter, tol, verbose, **params):
         return squared_norm(X - A @ archetypes)
 
     loss = squared_norm(X - A @ archetypes)
-    losses = iterate(update, loss, max_iter=max_iter, tol=tol, verbose=verbose)
-    return A, B, losses
+    losses, converged = iterate(update, loss, max_iter=max_iter, tol=tol, verbose=verbose)
+
+    # solve A for the final archetypes, so that fit_transform and transform agree
+    A = nnls(X, archetypes, **params)
+    losses[-1] = squared_norm(X - A @ archetypes)
+    return A, B, losses, converged

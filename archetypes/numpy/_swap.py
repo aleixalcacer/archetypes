@@ -127,8 +127,8 @@ def swap(X, indices, *, max_iter, tol, verbose=False):
             indices, loss = new, assign(X, new)[1]
         return loss
 
-    losses = iterate(update, loss, max_iter=max_iter, tol=tol, verbose=verbose)
-    return indices, losses
+    losses, converged = iterate(update, loss, max_iter=max_iter, tol=tol, verbose=verbose)
+    return indices, losses, converged
 
 
 def _best_swap(X, sq_norms, indices, target):
