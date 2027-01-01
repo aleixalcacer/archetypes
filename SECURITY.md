@@ -2,8 +2,9 @@
 
 ## Reporting a Vulnerability
 
-We take the security of `archetypes` package seriously. If you discover a security issue, please report it to us as soon as possible.
+Please do not open a public issue for a security vulnerability.
 
-To report a security vulnerability, we strongly encourage you to open an issue on our [GitHub repository](https://github.com/aleixalcacer/archetypes/issues) with a detailed description of the vulnerability and steps to reproduce it. Please include as much information as possible to help us understand and address the issue quickly.
+[Report it privately](https://github.com/aleixalcacer/archetypes/security/advisories/new) instead, with a description of
+the problem and the steps to reproduce it. Only the maintainers can see the report.
 
-We appreciate your help in making archetypes more secure for everyone. Thank you!
+Thank you for helping to keep archetypes secure.

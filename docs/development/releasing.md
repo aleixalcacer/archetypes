@@ -22,4 +22,6 @@ A guide for developers who are doing a Archetypes release.
         git tag -a v$(uv version --short) -m "Tagging version $(uv version --short)"
         git push --tags
 
-4. [Create a release](https://github.com/aleixalcacer/archetypes/releases) on Github, with the changes of `CHANGELOG.md`. It publishes the package on PyPI.
+4. [Create a release](https://github.com/aleixalcacer/archetypes/releases) on Github, with the changes of `CHANGELOG.md`. Do not
+   mark it as a pre-release, or Github will not show it as the latest one. It tests the wheels and publishes the package on
+   PyPI. To only build and test the wheels, run the workflow *Upload Python Package* by hand before creating the tag.
