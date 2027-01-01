@@ -19,6 +19,11 @@ INITS = {
 }
 
 
+def as_type(V, dtype):
+    """V is an array, or a list of them in the estimators with several dimensions."""
+    return [v.astype(dtype) for v in V] if isinstance(V, list) else V.astype(dtype)
+
+
 class BaseAA(TransformerMixin, BaseEstimator):
     """
     Everything the estimators share: parameters, initialization, restarts and attributes.
@@ -68,7 +73,7 @@ class BaseAA(TransformerMixin, BaseEstimator):
         self.random_state = random_state
 
     def _solve(self, X, A, B, rng, **data):
-        """Optimise from A and B. Returns A, B and the loss at each iteration."""
+        """Optimise from A and B. Returns A, B, the losses and whether they converged."""
         raise NotImplementedError
 
     def _transform(self, X):
@@ -93,12 +98,11 @@ class BaseAA(TransformerMixin, BaseEstimator):
         """Initial A and B for the rows of X."""
         n_samples = X.shape[0]
         if n_archetypes == 1:  # the mean is the solution
-            A = np.ones((n_samples, 1), dtype=X.dtype)
-            return A, np.full((1, n_samples), 1 / n_samples, dtype=X.dtype)
+            return np.ones((n_samples, 1)), np.full((1, n_samples), 1 / n_samples)
 
-        B = np.zeros((n_archetypes, n_samples), dtype=X.dtype)
+        B = np.zeros((n_archetypes, n_samples))
         B[np.arange(n_archetypes), self._init_archetypes(X, n_archetypes, rng, **data)] = 1
-        A = np.zeros((n_samples, n_archetypes), dtype=X.dtype)
+        A = np.zeros((n_samples, n_archetypes))
         A[np.arange(n_samples), rng.choice(n_archetypes, n_samples, replace=True)] = 1
         return A, B
 
@@ -111,9 +115,9 @@ class BaseAA(TransformerMixin, BaseEstimator):
     def _labels(self, A):
         return np.argmax(A, axis=1)
 
-    def _rss(self, X, A, loss):
+    def _rss(self, X, A, B, loss):
         """Residual sum of squares, for estimators whose loss has other terms."""
-        return loss
+        return max(loss, 0.0)  # rounding can make a perfect fit slightly negative
 
     def _solver_params(self):
         return {
@@ -172,16 +176,19 @@ class BaseAA(TransformerMixin, BaseEstimator):
             A, B = self._init_coefficients(X, rng, **data)
             if self.save_init:
                 self.B_init_ = deepcopy(B)
-                self.archetypes_init_ = self._archetypes(X, B)
+                self.archetypes_init_ = self._archetypes(X, B).astype(X.dtype)
 
-            A, B, loss = self._solve(X, A, B, rng, **data)
-            if best is None or loss[-1] < best[2][-1]:
-                best = A, B, loss
+            result = self._solve(X, A, B, rng, **data)
+            if best is None or result[2][-1] < best[2][-1]:
+                best = result
 
-        self.A_, self.B_, self.loss_ = best
-        self.archetypes_ = self._archetypes(X, self.B_)
+        A, B, self.loss_, converged = best
+        self.rss_ = self._rss(X, A, B, self.loss_[-1])
+        # everything is computed in float64
+        self.A_, self.B_ = as_type(A, X.dtype), as_type(B, X.dtype)
+        self.archetypes_ = self._archetypes(X, B).astype(X.dtype)
         self.n_iter_ = len(self.loss_) - 1
-        if self.n_iter_ == self.max_iter:
+        if not converged:
             warnings.warn(
                 f"{type(self).__name__} stopped at max_iter={self.max_iter} before converging. "
                 "Increase max_iter or, if the features have very different scales, standardize "
@@ -189,7 +196,6 @@ class BaseAA(TransformerMixin, BaseEstimator):
                 ConvergenceWarning,
                 stacklevel=2,
             )
-        self.rss_ = self._rss(X, self.A_, self.loss_[-1])
         self.labels_ = self._labels(self.A_)
         self.n_archetypes_ = self.archetypes_.shape[0]
 
@@ -215,4 +221,5 @@ class BaseAA(TransformerMixin, BaseEstimator):
             The convex combination of archetypes that approximates each sample.
         """
         check_is_fitted(self)
-        return self._transform(self._validate_data(X, reset=False))
+        X = self._validate_data(X, reset=False)
+        return self._transform(X).astype(X.dtype)

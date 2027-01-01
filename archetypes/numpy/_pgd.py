@@ -13,7 +13,11 @@ from ._projection import l1_normalize_proj, unit_simplex_proj
 
 
 def iterate(update, loss, *, max_iter, tol, verbose=False):
-    """Call `update`, which returns the new loss, until the loss settles."""
+    """
+    Call `update`, which returns the new loss, until the loss settles.
+
+    Returns the losses, and whether it settled within `max_iter` calls.
+    """
     losses = [loss]
     for i in range(1, max_iter + 1):
         loss = update()
@@ -21,20 +25,36 @@ def iterate(update, loss, *, max_iter, tol, verbose=False):
         if verbose and i % 10 == 0:
             print(f"Iteration {i}/{max_iter}: loss = {loss}")
         if abs(losses[-2] - loss) <= tol * abs(losses[-2]):
-            break
-    return losses
+            return losses, True
+    return losses, False
 
 
 def sq_norm(X):
     return float(row_norms(X, squared=True).sum())
 
 
-def make_gram_dot(X):
-    """Function that multiplies X @ X.T by a matrix."""
-    # X @ X.T is only formed when it is smaller than X; for sparse X it can be far denser
-    if not sp.issparse(X) and X.shape[0] <= X.shape[1]:
-        return (X @ X.T).__matmul__
-    return lambda V: X @ (X.T @ V)
+def centered_gram(X):
+    """
+    Function that multiplies X @ X.T by a matrix, and the squared norm of X, for centered X.
+
+    The rows of A and B sum to one, so the origin does not change the loss. Far from it, the loss
+    is a small difference of large numbers and would be lost to rounding, hence also the float64.
+    """
+    X = X.astype(np.float64)
+    mean = np.asarray(X.mean(axis=0)).ravel()
+    if sp.issparse(X):  # centering X would fill it
+
+        def gram_dot(V):
+            XtV = X.T @ V - np.outer(mean, V.sum(axis=0))
+            return X @ XtV - mean @ XtV
+
+        return gram_dot, sq_norm(X) - X.shape[0] * float(mean @ mean)
+
+    X -= mean
+    # X @ X.T is only formed when it is smaller than X
+    if X.shape[0] <= X.shape[1]:
+        return (X @ X.T).__matmul__, sq_norm(X)
+    return lambda V: X @ (X.T @ V), sq_norm(X)
 
 
 class ProjectedGradientStep:
@@ -119,7 +139,8 @@ def fit_gram(A, B, gram_dot, X_norm, *, method, max_iter, tol, verbose=False, Z=
     """
     Minimise ``||X - A @ B @ X||^2 + ||Z.T @ A||^2``, updating A and B in place.
 
-    X is only used through gram_dot(V) = X @ X.T @ V and its squared norm.
+    X is only used through gram_dot(V) = X @ X.T @ V and its squared norm. Returns the losses and
+    whether they converged.
     """
     step_A = ProjectedGradientStep(method, **params)
     step_B = ProjectedGradientStep(method, **params)
@@ -134,22 +155,13 @@ def fit_gram(A, B, gram_dot, X_norm, *, method, max_iter, tol, verbose=False, Z=
         )
         return loss
 
-    losses = iterate(update, loss, max_iter=max_iter, tol=tol, verbose=verbose)
+    losses, converged = iterate(update, loss, max_iter=max_iter, tol=tol, verbose=verbose)
 
-    if Z is None:
-        # solve A for the final archetypes, so that fit_transform and transform agree
-        gram = B @ XDt
-        A[:] = transform_gram(XDt, gram, max_iter=max_iter, tol=tol)
-        losses[-1] = quadratic_loss(X_norm, A, XDt, A.T @ A, gram)
-
-    return losses
-
-
-def initial_coefficients(XDt, gram):
-    """Unconstrained least squares solution, projected onto the simplex."""
-    A = np.ascontiguousarray(XDt @ np.linalg.pinv(gram, hermitian=True))
-    unit_simplex_proj(A)
-    return A
+    # solve A for the final archetypes, so that fit_transform and transform agree
+    gram = B @ XDt
+    A[:] = solve_coefficients(XDt, gram, Z)
+    losses[-1] = quadratic_loss(X_norm, A, XDt, A.T @ A, gram) + penalty(Z, A)
+    return losses, converged
 
 
 def simplex_curvature(gram):
@@ -173,30 +185,53 @@ def accelerated_steps(A, XDt, gram, n_steps):
     return A
 
 
-def transform_gram(XDt, gram, *, max_iter, tol):
+def solve_coefficients(XDt, gram, Z=None):
     """
-    Minimise ``||X - A @ D||^2`` over A, given X @ D.T and gram = D @ D.T.
+    Minimise ``||X - A @ D||^2 + ||Z.T @ A||^2`` over A, given X @ D.T and gram = D @ D.T.
 
-    It is accelerated projected gradient with a fixed step. Each row stops on its own, when its
-    coefficients change less than `tol`, so the result does not depend on the other rows.
+    It is accelerated projected gradient. Without Z each row stops on its own, so the result does
+    not depend on the other rows. It always runs until convergence, whatever `max_iter` and `tol`
+    the estimator has, so that it does not worsen coefficients that are already good.
     """
-    A = initial_coefficients(XDt, gram)
-    curvature = simplex_curvature(gram)
+    # Move the origin to the mean of the archetypes, which does not change the solution: fit and
+    # transform then start from the same point, and nothing is lost if X is far from the origin
+    XDt = XDt - XDt.mean(axis=1, keepdims=True) - gram.mean(axis=0) + gram.mean()
+    gram = gram - gram.mean(axis=0) - gram.mean(axis=1, keepdims=True) + gram.mean()
+
+    # unconstrained least squares solution, projected onto the simplex
+    A = np.ascontiguousarray(XDt @ np.linalg.pinv(gram, hermitian=True))
+    unit_simplex_proj(A)
+
+    curvature, tol = np.linalg.norm(gram, 2), 1e-8
+    if Z is not None:  # a large penalty makes it slow, and more precision barely lowers the loss
+        curvature, tol = curvature + np.linalg.norm(Z.T @ Z, 2), 1e-6
+    curvature = curvature or 1.0
+
     V = A.copy()
-    t = 1.0
+    t = np.ones((A.shape[0], 1))
     active = np.arange(A.shape[0])
-
-    for _ in range(max_iter):
-        A_new = V[active] - (V[active] @ gram - XDt[active]) / curvature
+    for _ in range(10_000):  # far more than usual; only very ill-conditioned problems need them
+        V_active = V[active]
+        grad = V_active @ gram - XDt[active]
+        if Z is not None:
+            grad += Z @ (Z.T @ V_active)
+        A_new = V_active - grad / curvature
         unit_simplex_proj(A_new)
         change = A_new - A[active]
 
-        t_new = (1 + np.sqrt(1 + 4 * t**2)) / 2
-        V[active] = A_new + (t - 1) / t_new * change
-        A[active] = A_new
-        t = t_new
+        # restart the momentum where it points uphill
+        uphill = np.sum((V_active - A_new) * change, axis=1, keepdims=True)
+        if Z is not None:
+            uphill[:] = uphill.sum()
+        t_old = np.where(uphill > 0, 1, t[active])
+        t_new = (1 + np.sqrt(1 + 4 * t_old**2)) / 2
+        V[active] = A_new + (t_old - 1) / t_new * change
+        A[active], t[active] = A_new, t_new
 
-        active = active[np.abs(change).max(axis=1) > tol]
+        moving = np.abs(change).max(axis=1) > tol
+        if Z is not None:  # the penalty ties all the rows
+            moving[:] = moving.any()
+        active = active[moving]
         if active.size == 0:
             break
 

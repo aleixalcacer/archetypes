@@ -4,10 +4,12 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy.sparse import csr_matrix
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from archetypes import AA, ADA, NAA, FairAA, KernelAA
+from archetypes.numpy._pgd import solve_coefficients
 
 X = np.random.default_rng(0).uniform(size=(30, 5))
 Z = np.where(np.arange(30) < 10, 2.0, -1.0)[:, None]  # centered
@@ -79,6 +81,13 @@ def test_warns_if_it_does_not_converge(name):
         Estimator(k, max_iter=5000, tol=1e-4, random_state=0).fit(X, **data)
 
 
+def test_does_not_warn_if_it_converges_in_the_last_iteration():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ConvergenceWarning)
+        AA(1, max_iter=1).fit(X)
+        ADA(3, max_iter=20, subsample_size=15, n_subsamples=21, random_state=0).fit(X)
+
+
 @pytest.mark.parametrize("method", ["pgd", "pseudo_pgd"])
 @pytest.mark.parametrize("name", GRADIENT)
 def test_loss_never_increases(name, method):
@@ -104,6 +113,54 @@ def test_does_not_depend_on_units(name, scale, method):
 
     for A, A_scaled in zip(as_list(model.coefficients_), as_list(scaled.coefficients_)):
         np.testing.assert_allclose(A_scaled, A)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("name", [*ESTIMATORS, "AA-nnls"])
+def test_does_not_depend_on_the_origin(name, dtype):
+    name, *method = name.split("-")
+    Estimator, k, data = ESTIMATORS[name]
+    params = {"random_state": 0}
+    if method:
+        params["method"] = method[0]
+    if name == "KernelAA":
+        params["kernel"] = "linear"
+    grid = np.round(X * 64) / 64  # float32 represents it exactly, also when shifted
+
+    model = Estimator(k, **params).fit(grid, **data)
+    shifted = Estimator(k, **params).fit((grid + 10_000).astype(dtype), **data)
+
+    np.testing.assert_allclose(shifted.rss_, model.rss_, rtol=1e-3)
+    for A, A_shifted in zip(as_list(model.coefficients_), as_list(shifted.coefficients_)):
+        assert A_shifted.dtype == dtype
+        np.testing.assert_allclose(A_shifted, A, atol=1e-2)
+
+
+def test_sparse_data_does_not_depend_on_the_origin():
+    dense = AA(3, random_state=0).fit(X + 100)
+    sparse = AA(3, random_state=0).fit(csr_matrix(X + 100))
+
+    np.testing.assert_allclose(sparse.rss_, dense.rss_, rtol=1e-6)
+    np.testing.assert_allclose(sparse.transform(csr_matrix(X + 100)), sparse.A_, atol=1e-6)
+
+
+@pytest.mark.parametrize("max_iter", [1, 300])
+@pytest.mark.parametrize("name", ["AA", "AA-nnls", "ADA", "KernelAA", "FairAA"])
+def test_fit_transform_is_transform(name, max_iter):
+    name, *method = name.split("-")
+    Estimator, k, data = ESTIMATORS[name]
+    params = {"method": method[0]} if method else {}
+    model = Estimator(k, max_iter=max_iter, random_state=0, **params)
+
+    A = model.fit_transform(X, **data)
+
+    np.testing.assert_allclose(model.transform(X, **data), A, atol=1e-6)
+
+
+def test_solving_the_coefficients_keeps_a_perfect_fit():
+    D = np.array([[-1.0], [0.0], [1.0]])
+    A = solve_coefficients(D @ D.T, D @ D.T)
+    np.testing.assert_allclose(A @ D, D, atol=1e-6)
 
 
 @pytest.mark.parametrize("init", ["uniform", "furthest_sum", "furthest_first", "aa_plus_plus"])

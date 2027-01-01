@@ -21,7 +21,10 @@ written for 0.12 needs changes, and the fitted values differ.
 - **`ADA`** follows the original algorithm: archetypal analysis gives the initial archetypoids, which are then exchanged
   for other samples while that lowers the loss. Its `method` is the one of that archetypal analysis.
 - The default `method` of `ADA`, `KernelAA` and `FairAA` is now `pgd` instead of `nnls`.
-- `fit_transform` now returns the same coefficients as `transform` on the same data.
+- `fit_transform` now returns the same coefficients as `transform` on the same data. They are always solved until
+  convergence, whatever `max_iter` and `tol` are.
+- The models compute in `float64` and around the mean of the data, so the results no longer depend on the origin. The data
+  is not scaled, and the archetypes keep its units and its type.
 - `make_archetypal_dataset` and `sort_by_coefficients` return 1D labels that match the sorted data.
 
 ### Plots

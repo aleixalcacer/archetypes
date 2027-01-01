@@ -4,7 +4,7 @@ from sklearn.utils._param_validation import StrOptions
 
 from ._base import BaseAA
 from ._inits import furthest_sum_kernel, uniform
-from ._pgd import fit_gram, transform_gram
+from ._pgd import fit_gram, solve_coefficients
 
 
 class KernelAA(BaseAA):
@@ -117,7 +117,10 @@ class KernelAA(BaseAA):
         self.kernel_params = kernel_params
 
     def _kernel(self, X, Y=None):
-        return pairwise_kernels(X, Y, metric=self.kernel, **(self.kernel_params or {}))
+        Y = None if Y is None else Y.astype(np.float64)
+        return pairwise_kernels(
+            X.astype(np.float64), Y, metric=self.kernel, **(self.kernel_params or {})
+        )
 
     def _init_archetypes(self, X, n_archetypes, rng, K):
         init = {"uniform": uniform, "furthest_sum": furthest_sum_kernel}[self.init]
@@ -125,15 +128,17 @@ class KernelAA(BaseAA):
 
     def _fit(self, X):
         self.X_ = X.copy()  # transform needs the kernel between the new and the original data
-        return super()._fit(X, K=self._kernel(X))
+        K = self._kernel(X)
+        # center it in the feature space, which does not change the solution and is more accurate
+        mean = K.mean(axis=0)
+        K += mean.mean() - mean - mean[:, None]
+        return super()._fit(X, K=K)
 
     def _solve(self, X, A, B, rng, K):
-        loss = fit_gram(
-            A, B, K.__matmul__, float(np.trace(K)), method=self.method, **self._solver_params()
-        )
-        return A, B, loss
+        params = self._solver_params()
+        return A, B, *fit_gram(A, B, K.__matmul__, np.trace(K), method=self.method, **params)
 
     def _transform(self, X):
         XDt = self._kernel(X, self.X_) @ self.B_.T
         gram = self.B_ @ self._kernel(self.X_) @ self.B_.T
-        return transform_gram(XDt, gram, max_iter=self.max_iter, tol=self.tol)
+        return solve_coefficients(XDt, gram)

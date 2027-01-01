@@ -6,7 +6,7 @@ from sklearn.utils.validation import validate_data
 from ..utils import nnls
 from ._base import BaseAA
 from ._nnls import fit_nnls
-from ._pgd import fit_gram, make_gram_dot, sq_norm, transform_gram
+from ._pgd import centered_gram, fit_gram, solve_coefficients
 
 
 class AA(BaseAA):
@@ -91,14 +91,15 @@ class AA(BaseAA):
     def _transform(self, X):
         if self.method == "nnls":
             return nnls(X, self.archetypes_, **(self.method_params or {}))
-        D = self.archetypes_
-        return transform_gram(X @ D.T, D @ D.T, max_iter=self.max_iter, tol=self.tol)
+        origin = self.archetypes_.mean(axis=0, dtype=np.float64)
+        D = self.archetypes_ - origin
+        return solve_coefficients(X @ D.T - origin @ D.T, D @ D.T)
 
 
 def fit_aa(X, A, B, method, **params):
-    """Archetypal analysis from A and B. Returns A, B and the loss at each iteration."""
+    """Archetypal analysis from A and B. Returns A, B, the losses and whether they converged."""
     if method == "nnls":
-        return fit_nnls(X, A, B, **params)
+        X = X.astype(np.float64)
+        return fit_nnls(X - X.mean(axis=0), A, B, **params)
 
-    loss = fit_gram(A, B, make_gram_dot(X), sq_norm(X), method=method, **params)
-    return A, B, loss
+    return A, B, *fit_gram(A, B, *centered_gram(X), method=method, **params)

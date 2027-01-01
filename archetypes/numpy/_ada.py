@@ -135,32 +135,34 @@ class ADA(BaseAA):
         X_centered -= X_centered.mean(axis=0)
 
         if self.subsample_size is None or self.subsample_size >= X.shape[0]:
-            indices, losses = self._find(X_centered, A, B)
+            indices, losses, converged = self._find(X_centered, A, B)
         else:
-            indices, losses = self._find_in_subsamples(X_centered, rng)
+            indices, losses, converged = self._find_in_subsamples(X_centered, rng)
 
         B = np.zeros_like(B)
         B[np.arange(len(indices)), indices] = 1
-        return assign(X_centered, indices)[0].astype(X.dtype), B, losses
+        return assign(X_centered, indices)[0], B, losses, converged
 
     def _find(self, X, A, B):
-        A, B, _ = fit_aa(X, A, B, self.method, **self._solver_params())
+        A, B, *_ = fit_aa(X, A, B, self.method, **self._solver_params())
         return swap(X, build(X, A, B), max_iter=self.max_iter, tol=self.tol, verbose=self.verbose)
 
     def _find_in_subsamples(self, X, rng):
-        indices, losses = np.array([], dtype=int), [np.inf]
+        indices, losses, all_converged = np.array([], dtype=int), [np.inf], True
         for _ in range(self.n_subsamples):
             sample = rng.choice(X.shape[0], self.subsample_size, replace=False)
             sample = np.union1d(sample, indices)
-            found, _ = self._find(X[sample], *self._init_one(X[sample], self.n_archetypes, rng))
+            A, B = self._init_one(X[sample], self.n_archetypes, rng)
+            found, _, converged = self._find(X[sample], A, B)
+            all_converged &= converged
 
             loss = assign(X, sample[found])[1]
             if loss < losses[-1]:
                 indices = sample[found]
             losses.append(min(loss, losses[-1]))
-        return indices, losses[1:]
+        return indices, losses[1:], all_converged
 
     def _transform(self, X):
         origin = self.archetypes_.mean(axis=0, dtype=np.float64)
         X, D = X - origin, self.archetypes_ - origin
-        return solve_simplex(X @ D.T, D @ D.T).astype(self.archetypes_.dtype)
+        return solve_simplex(X @ D.T, D @ D.T)

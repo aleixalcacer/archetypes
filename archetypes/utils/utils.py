@@ -21,6 +21,11 @@ def nnls(B, A, max_iter_optimizer=100, const=100.0):
     A: np.ndarray
         The coefficients matrix.
     """
+    # the rows of X sum to one, so the origin does not change the solution. Far from it, `const`
+    # would be too small to enforce that
+    origin = A.mean(axis=0, dtype=np.float64)
+    B, A = B - origin, A - origin
+
     B = np.hstack([B, const * np.ones((B.shape[0], 1))])
     A = np.hstack([A, const * np.ones((A.shape[0], 1))])
 
