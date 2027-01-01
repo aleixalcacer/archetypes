@@ -24,10 +24,11 @@ from archetypes import AA
 
 X = load_iris().data
 
-model = AA(n_archetypes=3, max_iter=2000, random_state=0).fit(X)
+model = AA(n_archetypes=3, random_state=0).fit(X)
 
 model.archetypes_  # the archetypes
 model.coefficients_  # each sample as a mixture of the archetypes
+model.score(X)  # proportion of variance explained
 ```
 
 ## Models

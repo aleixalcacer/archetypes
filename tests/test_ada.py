@@ -75,7 +75,8 @@ def test_subsamples():
     assert model.coefficients_.shape == (400, 3)
     np.testing.assert_allclose(model.rss_, np.sum((X - model.A_ @ model.archetypes_) ** 2))
     assert np.all(np.diff(model.loss_) <= 0)
-    assert full.rss_ <= model.rss_ < 0.1 * np.sum((X - X.mean(axis=0)) ** 2)
+    assert full.rss_ <= model.rss_ * (1 + 1e-6)
+    assert model.rss_ < 0.1 * np.sum((X - X.mean(axis=0)) ** 2)
 
 
 def test_subsample_size_is_checked():

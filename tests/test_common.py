@@ -5,7 +5,11 @@ import warnings
 import numpy as np
 import pytest
 from scipy.sparse import csr_matrix
+from sklearn.datasets import load_breast_cancer
 from sklearn.exceptions import ConvergenceWarning
+from sklearn.metrics import r2_score
+from sklearn.model_selection import GridSearchCV
+from sklearn.preprocessing import StandardScaler
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from archetypes import AA, ADA, NAA, FairAA, KernelAA
@@ -166,7 +170,7 @@ def test_solving_the_coefficients_keeps_a_perfect_fit():
 @pytest.mark.parametrize("init", ["uniform", "furthest_sum", "furthest_first", "aa_plus_plus"])
 @pytest.mark.parametrize("name", ESTIMATORS)
 def test_init(name, init):
-    if name == "KernelAA" and init in ("furthest_first", "aa_plus_plus"):
+    if name == "KernelAA" and init == "furthest_first":
         pytest.skip("not available in the feature space")
     Estimator, k, data = ESTIMATORS[name]
     model = Estimator(k, init=init, n_init=2, save_init=True, random_state=0).fit(X, **data)
@@ -174,6 +178,70 @@ def test_init(name, init):
     for B in as_list(model.B_init_):
         assert len(set(B.argmax(axis=1))) == len(B)
     assert model.archetypes_init_.shape == model.archetypes_.shape
+
+
+@pytest.mark.parametrize("init", ["uniform", "furthest_sum", "furthest_first", "aa_plus_plus"])
+def test_init_with_sparse_data(init):
+    dense, sparse = (
+        AA(4, init=init, save_init=True, random_state=0).fit(data) for data in (X, csr_matrix(X))
+    )
+    np.testing.assert_allclose(sparse.archetypes_init_, dense.archetypes_init_)
+
+
+@pytest.mark.parametrize("init", ["uniform", "furthest_sum", "furthest_first", "aa_plus_plus"])
+def test_init_with_repeated_samples(init):
+    model = AA(3, init=init, save_init=True, random_state=0).fit(np.ones((5, 2)))
+    assert len(set(model.B_init_.argmax(axis=1))) == 3
+    np.testing.assert_allclose(model.archetypes_, 1)
+
+
+def test_nnls_has_no_low_limit_of_iterations():
+    data = StandardScaler().fit_transform(load_breast_cancer().data)
+    assert AA(3, method="nnls", max_iter=2, random_state=0).fit(data).score(data) > 0
+
+
+@pytest.mark.parametrize("name", ["AA", "ADA", "KernelAA", "FairAA"])
+def test_score_is_the_explained_variance(name):
+    Estimator, k, data = ESTIMATORS[name]
+    params = {"kernel": "linear"} if name == "KernelAA" else {}
+    model = Estimator(k, random_state=0, **params).fit(X, **data)
+
+    expected = 1 - model.rss_ / np.sum((X - X.mean(axis=0)) ** 2)
+    np.testing.assert_allclose(model.score(X, **data), expected, rtol=1e-5)
+    approximation = model.inverse_transform(model.transform(X, **data))
+    np.testing.assert_allclose(r2(X, approximation), expected, rtol=1e-5)
+
+
+def r2(X, approximation):
+    return r2_score(X, approximation, multioutput="variance_weighted")
+
+
+def test_score_with_sparse_and_constant_data():
+    model = AA(3, random_state=0).fit(X)
+    np.testing.assert_allclose(model.score(csr_matrix(X)), model.score(X))
+    assert AA(1).fit(np.ones((5, 2))).score(np.ones((5, 2))) == 1
+
+
+def test_NAA_inverse_transform():
+    model = NAA((3, 2), random_state=0).fit(X)
+    rss = np.sum((X - model.inverse_transform(model.coefficients_)) ** 2)
+    np.testing.assert_allclose(rss, model.rss_)
+
+
+@pytest.mark.parametrize("name", ["AA", "ADA", "KernelAA", "FairAA"])
+def test_output_as_data_frame(name):
+    pd = pytest.importorskip("pandas")
+    Estimator, k, data = ESTIMATORS[name]
+    model = Estimator(k, random_state=0).set_output(transform="pandas")
+
+    coefficients = model.fit_transform(pd.DataFrame(X), **data)
+
+    assert list(coefficients.columns) == [f"{name.lower()}{i}" for i in range(k)]
+
+
+def test_grid_search():
+    search = GridSearchCV(AA(2, random_state=0), {"n_archetypes": [2, 4]}, cv=3).fit(X)
+    assert search.best_params_ == {"n_archetypes": 4}
 
 
 @pytest.mark.parametrize("name", ["AA", "ADA", "KernelAA"])
@@ -209,7 +277,7 @@ def test_transform_is_as_good_as_fit(name):
 
 
 def test_linear_kernel_and_no_fairness_are_AA():
-    params = {"n_archetypes": 3, "random_state": 0}
+    params = {"n_archetypes": 3, "n_init": 1, "random_state": 0}
     expected = AA(**params).fit(X).archetypes_
 
     np.testing.assert_allclose(KernelAA(kernel="linear", **params).fit(X).archetypes_, expected)

@@ -1,5 +1,5 @@
 import numpy as np
-from sklearn.utils.validation import validate_data
+from sklearn.utils.validation import check_is_fitted, validate_data
 
 from ..utils import arch_einsum, partial_arch_einsum, unfold
 from ._base import BaseAA
@@ -23,20 +23,18 @@ class NAA(BaseAA):
     ----------
     n_archetypes: tuple
         The number of archetypes to compute along each dimension.
-    max_iter : int, default=300
+    max_iter : int, default=5000
         Maximum number of iterations of the archetype analysis algorithm
         for a single run.
     tol : float, default=1e-6
         Relative tolerance of two consecutive iterations to declare convergence.
-    init : str, default='uniform'
+    init : str, default='aa_plus_plus'
         Method used to initialize the archetypes, must be one of
         the following: 'uniform', 'furthest_sum', 'furthest_first' or 'aa_plus_plus'.
         See :ref:`initialization-methods`.
-    n_init : int, default=1
+    n_init : int, default=3
         Number of times the archetype analysis algorithm will be run with different
         initializations. The final results will be the best output of n_init consecutive runs.
-    init_params : dict, default=None
-        Additional keyword arguments to pass to the initialization method.
     save_init : bool, default=False
         If True, save the initial archetypes in the attribute `archetypes_init_`,
     method: str, default='pgd'
@@ -59,15 +57,15 @@ class NAA(BaseAA):
         The number of archetypes after fitting.
     archetypes_init_ : np.ndarray
         The initial archetypes. It is only available if `save_init=True`.
-    coefficients_, A_ : list of np.ndarray
+    coefficients_ : list of np.ndarray
         The similarity degree of each sample to each archetype.
-    arch_coefficients_, B_ : list of np.ndarray
+    arch_coefficients_ : list of np.ndarray
         The similarity degree of each archetype to each sample.
     labels_ : list of np.ndarray
         The label of each sample, one array per dimension. It is the index of the closest archetype.
     loss_ : list
         The loss at each iteration.
-    rss_, reconstruction_error_ : float
+    rss_ : float
         The residual sum of squares of the fitted data.
     """
 
@@ -108,6 +106,23 @@ class NAA(BaseAA):
         A = super()._fit(X)
         self.n_archetypes_ = self.archetypes_.shape
         return A
+
+    def inverse_transform(self, coefficients):
+        """
+        Reconstruct data from its coefficients.
+
+        Parameters
+        ----------
+        coefficients : list of array-like
+            The coefficients along each dimension, as in the attribute `coefficients_`.
+
+        Returns
+        -------
+        X_original : ndarray
+            The mixtures of the archetypes given by the coefficients.
+        """
+        check_is_fitted(self)
+        return arch_einsum(coefficients, self.archetypes_)
 
     def _solve(self, X, A, B, rng):
         # the origin does not change the loss, which is more accurate around the mean

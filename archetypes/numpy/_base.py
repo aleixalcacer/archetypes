@@ -3,9 +3,15 @@ from copy import deepcopy
 from numbers import Integral, Real
 
 import numpy as np
-from sklearn.base import BaseEstimator, TransformerMixin, _fit_context
+import scipy.sparse as sp
+from sklearn.base import (
+    BaseEstimator,
+    ClassNamePrefixFeaturesOutMixin,
+    TransformerMixin,
+    _fit_context,
+)
 from sklearn.exceptions import ConvergenceWarning
-from sklearn.utils import check_random_state
+from sklearn.utils import check_array, check_random_state, gen_batches
 from sklearn.utils._param_validation import Interval, StrOptions
 from sklearn.utils.validation import check_is_fitted, validate_data
 
@@ -28,7 +34,7 @@ class BaseAA(TransformerMixin, BaseEstimator):
     """
     Everything the estimators share: parameters, initialization, restarts and attributes.
 
-    A subclass must define `_solve`, and `_transform` if it can transform new data.
+    A subclass must define `_solve`.
     """
 
     _parameter_constraints: dict = {
@@ -37,7 +43,6 @@ class BaseAA(TransformerMixin, BaseEstimator):
         "tol": [Interval(Real, 0, None, closed="left")],
         "init": [StrOptions(set(INITS))],
         "n_init": [Interval(Integral, 1, None, closed="left")],
-        "init_params": [dict, None],
         "save_init": [bool],
         "method": [StrOptions({"pgd", "pseudo_pgd"})],
         "method_params": [dict, None],
@@ -49,11 +54,10 @@ class BaseAA(TransformerMixin, BaseEstimator):
         self,
         n_archetypes,
         *,
-        max_iter=300,
+        max_iter=5000,
         tol=1e-6,
-        init="uniform",
-        n_init=1,
-        init_params=None,
+        init="aa_plus_plus",
+        n_init=3,
         save_init=False,
         method="pgd",
         method_params=None,
@@ -65,7 +69,6 @@ class BaseAA(TransformerMixin, BaseEstimator):
         self.tol = tol
         self.init = init
         self.n_init = n_init
-        self.init_params = init_params
         self.save_init = save_init
         self.method = method
         self.method_params = method_params
@@ -75,11 +78,6 @@ class BaseAA(TransformerMixin, BaseEstimator):
     def _solve(self, X, A, B, rng, **data):
         """Optimise from A and B. Returns A, B, the losses and whether they converged."""
         raise NotImplementedError
-
-    def _transform(self, X):
-        raise NotImplementedError(
-            f"{type(self).__name__} does not support transform, use fit_transform instead."
-        )
 
     def _validate_data(self, X, reset=True):
         return validate_data(self, X, dtype=[np.float64, np.float32], order="C", reset=reset)
@@ -92,7 +90,7 @@ class BaseAA(TransformerMixin, BaseEstimator):
 
     def _init_archetypes(self, X, n_archetypes, rng, **data):
         """Indices of the samples used as initial archetypes."""
-        return INITS[self.init](X, n_archetypes, random_state=rng, **(self.init_params or {}))
+        return INITS[self.init](X, n_archetypes, random_state=rng)
 
     def _init_one(self, X, n_archetypes, rng, **data):
         """Initial A and B for the rows of X."""
@@ -206,6 +204,18 @@ class BaseAA(TransformerMixin, BaseEstimator):
 
         return self.A_
 
+
+class SamplesAA(ClassNamePrefixFeaturesOutMixin, BaseAA):
+    """
+    What the estimators of samples share: everything but NAA, whose samples are not the rows.
+
+    A subclass must also define `_transform`.
+    """
+
+    @property
+    def _n_features_out(self):
+        return self.n_archetypes_
+
     def transform(self, X):
         """
         Approximate X with the fitted archetypes.
@@ -223,3 +233,58 @@ class BaseAA(TransformerMixin, BaseEstimator):
         check_is_fitted(self)
         X = self._validate_data(X, reset=False)
         return self._transform(X).astype(X.dtype)
+
+    def inverse_transform(self, X):
+        """
+        Reconstruct samples from their coefficients.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_archetypes)
+            The coefficients, as `transform` returns them.
+
+        Returns
+        -------
+        X_original : ndarray of shape (n_samples, n_features)
+            The mixtures of the archetypes given by the coefficients.
+        """
+        check_is_fitted(self)
+        X = check_array(X, dtype=[np.float64, np.float32])
+        return X @ self.archetypes_
+
+    def score(self, X, y=None):
+        """
+        Proportion of the variance of X explained by the archetypes.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The data to approximate with the fitted archetypes.
+        y : Ignored
+            Not used, present here for API consistency by convention.
+
+        Returns
+        -------
+        score : float
+            One minus the residual sum of squares over the total one. The best value is 1.
+        """
+        check_is_fitted(self)
+        X = self._validate_data(X, reset=False)
+        return self._score(X, self._transform(X))
+
+    def _score(self, X, A):
+        D = self.archetypes_.astype(np.float64)
+        # by batches, because the residual of sparse data is dense
+        mean = np.asarray(X.mean(axis=0, dtype=np.float64)).ravel()
+        residual = total = 0.0
+        for batch in gen_batches(X.shape[0], 1000):
+            rows = X[batch].toarray() if sp.issparse(X) else X[batch]
+            residual += np.sum((rows - A[batch] @ D) ** 2)
+            total += np.sum((rows - mean) ** 2)
+        return explained_variance(residual, total)
+
+
+def explained_variance(residual, total):
+    if total == 0:  # constant data, as in r2_score
+        return float(residual == 0)
+    return float(1 - residual / total)

@@ -1,44 +1,35 @@
-# This code was derived from
-# https://github.com/smair/archetypalanalysis-initialization/blob/main/code/baselines.py
+"""
+Initialization methods: each one returns the indices of k different samples.
+
+They were derived from
+https://github.com/smair/archetypalanalysis-initialization/blob/main/code/baselines.py
+"""
 
 import numpy as np
+import scipy.sparse as sp
+from sklearn.metrics.pairwise import euclidean_distances
 
-from ..utils import nnls
+from ._pgd import solve_coefficients
 
 
-def uniform(X, k, random_state=None, **params):
-    # sample all points uniformly at random
+def uniform(X, k, random_state):
     return random_state.choice(X.shape[0], k, replace=False)
 
 
-def furthest_first(X, k, random_state=None, **params):
-    n = X.shape[0]
-    ind = []
-
-    # sample first point uniformly at random
-    i = random_state.choice(n, 1).item()
-    ind.append(i)
-
-    # sample remaining points
+def furthest_first(X, k, random_state):
+    ind = [random_state.choice(X.shape[0])]
+    closest = _distances(X, ind[0])
     for _ in range(k - 1):
-        dist = np.array([np.linalg.norm(X - X[i], ord=2, axis=1) for i in ind])
-        closest_cluster_id = dist.argmin(0)
-        dist = dist[closest_cluster_id, np.arange(n)]
-        # choose the point that is furthest away
-        # from the points already chosen
-        i = dist.argmax()
-        ind.append(i)
-
+        ind.append(_argmax_new(closest, ind))
+        closest = np.minimum(closest, _distances(X, ind[-1]))
     return ind
 
 
-def furthest_sum(X, k, random_state=None, **params):
-    return _furthest_sum(
-        X.shape[0], k, lambda i: np.linalg.norm(X - X[i], ord=2, axis=1), random_state
-    )
+def furthest_sum(X, k, random_state):
+    return _furthest_sum(X.shape[0], k, lambda i: _distances(X, i), random_state)
 
 
-def furthest_sum_kernel(K, k, random_state=None, **params):
+def furthest_sum_kernel(K, k, random_state):
     """Furthest sum in the feature space, given the kernel matrix K."""
     diag = np.diag(K)
     return _furthest_sum(
@@ -46,50 +37,68 @@ def furthest_sum_kernel(K, k, random_state=None, **params):
     )
 
 
-def _furthest_sum(n, k, distance_to, random_state):
-    # Archetypal Analysis for Machine Learning
-    # Morten Mørup and Lars Kai Hansen, 2010
-
-    # sample first point uniformly at random
-    i = random_state.choice(n, 1).item()
-    ind = [i]
-
-    # compute the (sum) of distances to the chosen point(s)
-    dist = distance_to(i)
-    initial_dist = dist.copy()
-
-    # chose k-1 points
+def _furthest_sum(n, k, distances, random_state):
+    # Mørup and Hansen (2012), https://doi.org/10.1016/j.neucom.2011.06.033
+    first = random_state.choice(n)
+    ind = [first]
+    total = distances(first)
     for _ in range(k - 1):
-        # don't choose a chosen point again
-        dist[ind] = 0.0
-        # choose the point that is furthest away
-        # to the sum of distances of points
-        i = dist.argmax()
-        ind.append(i)
-        # add the distances to the new point to the current distances
-        dist = dist + distance_to(i)
+        ind.append(_argmax_new(total, ind))
+        total = total + distances(ind[-1])
 
-    # forget the first point chosen
-    dist = dist - initial_dist
+    # the first one was random, so choose it again
     ind = ind[1:]
-    # don't choose a chosen point again
-    dist[ind] = 0.0
-    # chose another one
-    ind.append(dist.argmax())
-
-    return ind
+    return [*ind, _argmax_new(total - distances(first), ind)]
 
 
-def aa_plus_plus(X, k, random_state=None, const=1_000):
-    n = X.shape[0]
+def aa_plus_plus(X, k, random_state):
+    return _aa_plus_plus(X.shape[0], k, lambda ind: _sq_distances_to_hull(X, X[ind]), random_state)
 
-    # sample first point uniformly at random
-    ind = [random_state.choice(n, 1).item()]
 
-    # sample remaining points
+def aa_plus_plus_kernel(K, k, random_state):
+    """AA++ in the feature space, given the kernel matrix K."""
+
+    def sq_distances(ind):
+        XDt, gram = K[:, ind], K[np.ix_(ind, ind)]
+        A = solve_coefficients(XDt, gram)
+        return np.maximum(np.diag(K) - np.sum(A * (2 * XDt - A @ gram), axis=1), 0)
+
+    return _aa_plus_plus(K.shape[0], k, sq_distances, random_state)
+
+
+def _aa_plus_plus(n, k, sq_distances, random_state):
+    # Mair and Sjölund (2024), https://doi.org/10.48550/arXiv.2301.13748
+    ind = [random_state.choice(n)]
     for _ in range(k - 1):
-        A = nnls(X, X[ind], const=const)
-        dist = np.sum((X - A @ X[ind]) ** 2, axis=1)
-        ind.append(random_state.choice(n, 1, p=dist / dist.sum()).item())
-
+        p = sq_distances(ind)
+        p[ind] = 0
+        if p.sum() == 0:  # the archetypes already explain all the samples
+            p[:] = 1
+            p[ind] = 0
+        ind.append(random_state.choice(n, p=p / p.sum()))
     return ind
+
+
+def _distances(X, i):
+    if sp.issparse(X):
+        return euclidean_distances(X, X[[i]]).ravel()
+    return np.linalg.norm(X - X[i], axis=1)
+
+
+def _argmax_new(score, ind):
+    score = score.copy()
+    score[ind] = -np.inf
+    return score.argmax()
+
+
+def _sq_distances_to_hull(X, D):
+    """Squared distance from each sample to the closest mixture of the rows of D."""
+    D = D.toarray() if sp.issparse(D) else D
+    origin = D.mean(axis=0, dtype=np.float64)
+    D = D - origin
+    XDt, gram = X @ D.T - origin @ D.T, D @ D.T
+    A = solve_coefficients(XDt, gram)
+    if sp.issparse(X):
+        sq_norms = np.asarray(X.power(2).sum(axis=1)).ravel() - 2 * (X @ origin) + origin @ origin
+        return np.maximum(sq_norms - np.sum(A * (2 * XDt - A @ gram), axis=1), 0)
+    return np.sum((X - origin - A @ D) ** 2, axis=1)
