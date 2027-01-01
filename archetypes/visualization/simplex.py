@@ -36,13 +36,13 @@ def simplex(
     legend : bool, default=True
         Whether to show the archetype legend.
     edges_kw : dict or None
-        The parameters to pass to the edges plot. ax.plot(..., **edges_kw)
+        The parameters to pass to the edges plot. ``ax.plot(..., **edges_kw)``
         Use ``{"visible": False}`` to hide them.
     vertices_kw : dict or None
         The parameters to pass to the vertices plot, i.e., the archetypes.
-        ax.scatter(..., **vertices_kw). Use ``{"visible": False}`` to hide them.
+        ``ax.scatter(..., **vertices_kw)``. Use ``{"visible": False}`` to hide them.
     **params : dict, optional
-        The parameters to pass to the observations plot. ax.scatter(..., **params)
+        The parameters to pass to the observations plot. ``ax.scatter(..., **params)``
         If `c` contains archetype indices and `cmap` is not given, each observation gets the color
         of its archetype.
 

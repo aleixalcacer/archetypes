@@ -26,7 +26,7 @@ def stacked_bar(coefficients, ax=None, colors=None, labels=None, legend=True, so
     sort : bool, default=True
         Whether to group the observations by their main archetype. If False, their order is kept.
     **params : dict, optional
-        The parameters to pass to the bar plot. ax.bar(..., **params)
+        The parameters to pass to the bar plot. ``ax.bar(..., **params)``
 
     Returns
     -------

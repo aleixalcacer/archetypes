@@ -35,7 +35,7 @@ def percentile_bar(
     feature_names : list of str or None
         One name per feature. If None, their indices are used.
     **params : dict, optional
-        The parameters to pass to the bar plot. ax.bar(..., **params)
+        The parameters to pass to the bar plot. ``ax.bar(..., **params)``
 
     Returns
     -------

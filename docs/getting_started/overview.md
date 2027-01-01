@@ -1,6 +1,6 @@
 # Package overview
 
-The Archetypes package is designed to provide a set of algorithms for performing Archetypal Analysis (AA). The goal of the package is to make AA more accessible and easier to implement for Python developers. This package provides a set of functions for performing AA on a variety of data types, including NumPy arrays, Pandas dataframes, and PyTorch tensors. The package also provides a set of visualization tools for visualizing the results of AA.
+The Archetypes package is designed to provide a set of algorithms for performing Archetypal Analysis (AA). The goal of the package is to make AA more accessible and easier to implement for Python developers. This package provides a set of functions for performing AA on a variety of data types, including NumPy arrays, SciPy sparse matrices, and Pandas dataframes. The package also provides a set of visualization tools for visualizing the results of AA.
 
 ## What is Archetypal Analysis?
 

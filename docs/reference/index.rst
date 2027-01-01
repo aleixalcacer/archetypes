@@ -79,7 +79,7 @@ This section covers data processing and manipulation utilities designed specific
    get_closest_threshold
 
 
-.. toctree:: _autosummary
+.. toctree::
    :caption: More information
    :maxdepth: 1
    :hidden:
