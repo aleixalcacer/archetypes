@@ -182,7 +182,8 @@ def test_transform_does_not_depend_on_the_batch(name):
 
     one_by_one = np.vstack([model.transform(x[None]) for x in X])
 
-    np.testing.assert_allclose(model.transform(X), one_by_one, atol=1e-10)
+    # the coefficients are solved up to 1e-8, and rounding depends on the shape of the batch
+    np.testing.assert_allclose(model.transform(X), one_by_one, atol=1e-6)
 
 
 def test_transform_far_from_the_origin():
