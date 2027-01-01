@@ -6,16 +6,15 @@ build-backend = "scikit_build_core.build"
 name = "archetypes"
 version = "0.13.1"
 description = "A scikit-learn compatible Python package for archetypal analysis"
+keywords = ["archetypal analysis", "archetypoids", "biarchetypes", "unsupervised learning"]
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = "BSD-3-Clause"
 authors = [
     { name = "Aleix Alcacer", email = "aleixalcacer@gmail.com" },
     { name = "Zanchenling Wang", email = "wangzancl@gmail.com" },
 ]
 classifiers = [
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -32,10 +31,8 @@ classifiers = [
 dependencies = [
     "numpy>=1.25",
     "scikit-learn>=1.6",
-    "scipy>=1.8,<1.12; python_version < '3.11'",
-    "scipy>=1.16; python_version >= '3.11'",
+    "scipy>=1.16",
     "matplotlib>=3.8",
-    "opt_einsum",
 ]
 
 [project.urls]
@@ -48,6 +45,8 @@ dev = [
     "pre-commit",
     "ruff",
     "pytest",
+    "pytest-cov",
+    "pandas",
     "jupyter",
 ]
 docs = [
@@ -70,3 +69,15 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.cibuildwheel]
+build = "cp311-* cp312-* cp313-* cp314-*"
+skip = "*-musllinux* *-win32 *-manylinux_i686 *t-*"
+test-requires = "pytest pandas"
+test-sources = ["tests"]  # run them out of the project, to test the wheel
+test-command = "pytest tests"
+
+[tool.cibuildwheel.macos]
+archs = ["x86_64", "arm64"]
+# otherwise the wheels only install on the macOS version of the runner, or later
+environment = { MACOSX_DEPLOYMENT_TARGET = "11.0" }
