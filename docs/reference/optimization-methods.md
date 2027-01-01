@@ -2,61 +2,61 @@
 
 # Optimization Methods
 
-## Overview
+Archetypal analysis approximates the data $X$ by mixtures of archetypes, which are in turn mixtures of the samples:
 
-### Non-Negative Least Squares
+$$
+\min_{A, B} \lVert X - A B X \rVert^2
+$$
 
-{cite:p}`cutler_archetypal_1994`
+where the rows of $A$ and $B$ are non-negative and sum to one. All the methods alternate between improving $A$ with $B$
+fixed and improving $B$ with $A$ fixed, until the relative change of the loss is below `tol` or after `max_iter`
+iterations. They differ in how they improve each matrix. The problem is not convex, so the result can depend on the
+{ref}`initialization <initialization-methods>`.
 
-### Pseudo Projected Gradient Descent
+Select the method with `method`, and pass its parameters as a dictionary in `method_params`:
 
-{cite:p}`morup_archetypal_2012`
+```python
+AA(n_archetypes=3, method="pgd", method_params={"beta": 0.8})
+```
 
-### Projected Graident Descent
+| Method       | Available in        |
+|--------------|---------------------|
+| `pgd`        | All the models      |
+| `pseudo_pgd` | All the models      |
+| `nnls`       | `AA` and `ADA`      |
 
-Like Pseudo-PGD, but performs orthogonal projection onto unit simplex
+In `ADA`, the method is the one of the archetypal analysis that gives the initial archetypoids.
 
-{cite:p}`condat2016`
-{cite:p}`wang2025`
+:::{tip}
+The data is used as given. If the features have very different scales, the ones with the largest values dominate the loss
+and convergence can be much slower. Consider standardizing them first, for example with
+{class}`sklearn.preprocessing.StandardScaler`.
+:::
 
-### Automatic Gradient Descent
+## Projected Gradient Descent
 
+`method="pgd"`, the default. Each matrix takes a gradient step, and then each of its rows is moved to the closest point
+of the unit simplex {cite:p}`condat2016`. {cite:t}`wang2025` proposed this method for archetypal analysis.
 
+## Pseudo Projected Gradient Descent
 
-## Parameters
+`method="pseudo_pgd"`. As proposed by {cite:t}`morup_archetypal_2012`, the rows are made feasible after each step by
+setting the negative values to zero and dividing by the sum, instead of by an exact projection.
 
-### Numpy backend
+Both gradient methods take the same parameters:
 
-* Non-Negative Least Squares (`nnls`):
+| Parameter            | Type  | Default | Description                                                                                             |
+|----------------------|-------|---------|---------------------------------------------------------------------------------------------------------|
+| `step_size`          | float | 1.0     | The initial step size. It is relative to the curvature of the loss, so it does not depend on the units of the data. |
+| `beta`               | float | 0.5     | The factor that reduces the step size when a step does not lower the loss.                              |
+| `max_iter_optimizer` | int   | 10      | The maximum number of step sizes to try in each update.                                                 |
 
-    | Parameter            | Type   |  Default   | Description                                                                               |
-    |----------------------|--------|------------|-------------------------------------------------------------------------------------------|
-    | `max_iter_optimizer` | int    |    100     | The maximum number of iterations in the nnls optimization, passed to `scipy.optimize.nnls`|
-    | `const`              | float  |   100.0    | The penalization constant to add in the nnls optimization to enforce convex optimization. |
+## Non-Negative Least Squares
 
-* (Pseudo) Projected Gradient Descent (`pgd` and `pseudo_pgd`):
+`method="nnls"`. The original algorithm of {cite:t}`cutler_archetypal_1994`. Each row is the solution of a non-negative
+least squares problem, with an extra equation that makes it sum to one. It does not support sparse data.
 
-    | Parameter            | Type  |  Default   | Description                                                        |
-    |----------------------|-------|------------|--------------------------------------------------------------------|
-    | `max_iter_optimizer` | int   |     10     | The maximum number of iterations for optimizing the learning rate. |
-    | `beta`               | float |    0.5     | The decay factor for the learning rate.                            |
-    | `step_size`          | float |    1.0     | The initial learning rate at the beginning of optimization, corresponding to the objective function $\frac{1}{2} \left\lVert X - A B X \right \rVert^2$. It is relative to the curvature of that objective, so it does not depend on the units of $X$.                  |
-
-### JAX backend
-
-* Automatic Gradient Descent (`autogd`):
-
-    | Parameter          | Type                                | Description                                                                                                                 |
-    |--------------------|-------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
-    | `optimizer`        | str or optax.GradientTransformation | The optimization method to use. See the [available optimizers](https://optax.readthedocs.io/en/latest/api/optimizers.html). |
-    | `optimizer_kwargs` | dict                                | The arguments to pass to initialize the optimization method.                                                                |
-
-
-### Torch backend
-
-* Automatic Gradient Descent (`autogd`)
-
-    | Parameter          | Type                                | Description                                                                                                            |
-    |--------------------|-------------------------------------|------------------------------------------------------------------------------------------------------------------------|
-    | `optimizer`        | str or torch.optim.Optimizer        | The optimization method to use. See the [available optimizers](https://pytorch.org/docs/stable/optim.html#Algorithms). |
-    | `optimizer_kwargs` | dict                                | The arguments to pass to initialize the optimization method.                                                           |
+| Parameter            | Type  | Default | Description                                                                      |
+|----------------------|-------|---------|----------------------------------------------------------------------------------|
+| `const`              | float | 100.0   | The weight of the equation that makes the rows sum to one.                       |
+| `max_iter_optimizer` | int   | 100     | The maximum number of iterations of each problem, see {func}`scipy.optimize.nnls`. |

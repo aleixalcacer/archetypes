@@ -43,7 +43,7 @@ def heatmap(
     reorder : bool, default=False
         Whether to reorder the archetypal groups by size.
     **params : dict, optional
-        The parameters to pass to the heatmap. ax.matshow(..., **params)
+        The parameters to pass to the heatmap. ``ax.matshow(..., **params)``
 
     Returns
     -------

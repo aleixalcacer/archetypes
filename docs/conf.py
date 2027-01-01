@@ -80,6 +80,7 @@ html_css_files = [
 # myst configuration
 myst_enable_extensions = [
     "colon_fence",
+    "dollarmath",
 ]
 nb_execution_mode = "off"
 
@@ -89,12 +90,15 @@ intersphinx_mapping = {
     "numpy": ("https://numpy.org/devdocs/", None),
     "matplotlib": ("https://matplotlib.org/stable/", None),
     "sklearn": ("https://scikit-learn.org/stable/", None),
-    "optax": ("https://optax.readthedocs.io/en/latest/", None),
+    "scipy": ("https://docs.scipy.org/doc/scipy/", None),
 }
 
 # Autosummary
 
 autosummary_generate = True
+
+# the class template already lists the members
+numpydoc_class_members_toctree = False
 
 # Sphinx Bibtex
 
