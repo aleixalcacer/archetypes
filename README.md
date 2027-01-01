@@ -38,6 +38,21 @@ X_trans = aa.fit_transform(X)
 
 ```
 
+## Citation
+
+If you use archetypes in your research, please cite it:
+
+```bibtex
+@software{archetypes,
+  author = {Alcacer, Aleix and Wang, Zanchenling},
+  title = {archetypes: A scikit-learn compatible Python package for archetypal analysis},
+  url = {https://github.com/aleixalcacer/archetypes},
+}
+```
+
+Please also cite the paper of the model you use. They are listed in the
+[references](https://archetypes.readthedocs.io/en/latest/reference/references.html).
+
 ## Contributing
 
 Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
