@@ -12,7 +12,7 @@ A guide for developers who are doing a Archetypes release.
 
         uv version --bump [bump rule]
 
-2. Commit the changes:
+2. Describe the changes in `CHANGELOG.md`, and commit them:
 
         git commit -a -m "Getting ready for release $(uv version --short)"
         git push
@@ -22,4 +22,4 @@ A guide for developers who are doing a Archetypes release.
         git tag -a v$(uv version --short) -m "Tagging version $(uv version --short)"
         git push --tags
 
-4. [Create a release](https://github.com/aleixalcacer/archetypes/releases) on Github.
+4. [Create a release](https://github.com/aleixalcacer/archetypes/releases) on Github, with the changes of `CHANGELOG.md`. It publishes the package on PyPI.
