@@ -109,7 +109,7 @@ class NAA(BaseAA):
         self.n_archetypes_ = self.archetypes_.shape
         return A
 
-    def _solve(self, X, A, B):
+    def _solve(self, X, A, B, rng):
         loss = _fit_modes(X, A, B, method=self.method, **self._solver_params())
         return A, B, loss
 

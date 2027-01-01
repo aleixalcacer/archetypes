@@ -85,21 +85,20 @@ class AA(BaseAA):
             self, X, dtype=[np.float64, np.float32], order="C", accept_sparse="csr", reset=reset
         )
 
-    def _solve(self, X, A, B):
-        if self.method == "nnls":
-
-            def update_B(A, B, **params):
-                return nnls(np.linalg.pinv(A) @ X, X, **params)
-
-            return fit_nnls(X, A, B, update_B, **self._solver_params())
-
-        loss = fit_gram(
-            A, B, make_gram_dot(X), sq_norm(X), method=self.method, **self._solver_params()
-        )
-        return A, B, loss
+    def _solve(self, X, A, B, rng):
+        return fit_aa(X, A, B, self.method, **self._solver_params())
 
     def _transform(self, X):
         if self.method == "nnls":
             return nnls(X, self.archetypes_, **(self.method_params or {}))
         D = self.archetypes_
         return transform_gram(X @ D.T, D @ D.T, max_iter=self.max_iter, tol=self.tol)
+
+
+def fit_aa(X, A, B, method, **params):
+    """Archetypal analysis from A and B. Returns A, B and the loss at each iteration."""
+    if method == "nnls":
+        return fit_nnls(X, A, B, **params)
+
+    loss = fit_gram(A, B, make_gram_dot(X), sq_norm(X), method=method, **params)
+    return A, B, loss
