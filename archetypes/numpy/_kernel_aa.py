@@ -127,7 +127,7 @@ class KernelAA(BaseAA):
         self.X_ = X.copy()  # transform needs the kernel between the new and the original data
         return super()._fit(X, K=self._kernel(X))
 
-    def _solve(self, X, A, B, K):
+    def _solve(self, X, A, B, rng, K):
         loss = fit_gram(
             A, B, K.__matmul__, float(np.trace(K)), method=self.method, **self._solver_params()
         )

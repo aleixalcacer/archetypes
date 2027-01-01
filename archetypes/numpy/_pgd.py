@@ -152,6 +152,27 @@ def initial_coefficients(XDt, gram):
     return A
 
 
+def simplex_curvature(gram):
+    # rows sum to one, so only the curvature between archetypes matters, not their offset
+    centered = gram - gram.mean(axis=0)
+    centered -= centered.mean(axis=1, keepdims=True)
+    return np.linalg.norm(centered, 2) or 1.0
+
+
+def accelerated_steps(A, XDt, gram, n_steps):
+    """A few steps towards the minimum of ``||X - A @ D||^2``, without checking convergence."""
+    curvature = simplex_curvature(gram)
+    V = A
+    t = 1.0
+    for _ in range(n_steps):
+        A_new = V - (V @ gram - XDt) / curvature
+        unit_simplex_proj(A_new)
+        t_new = (1 + np.sqrt(1 + 4 * t**2)) / 2
+        V = A_new + (t - 1) / t_new * (A_new - A)
+        A, t = A_new, t_new
+    return A
+
+
 def transform_gram(XDt, gram, *, max_iter, tol):
     """
     Minimise ``||X - A @ D||^2`` over A, given X @ D.T and gram = D @ D.T.
@@ -160,10 +181,7 @@ def transform_gram(XDt, gram, *, max_iter, tol):
     coefficients change less than `tol`, so the result does not depend on the other rows.
     """
     A = initial_coefficients(XDt, gram)
-    # rows sum to one, so only the curvature between archetypes matters, not their offset
-    centered = gram - gram.mean(axis=0)
-    centered -= centered.mean(axis=1, keepdims=True)
-    curvature = np.linalg.norm(centered, 2) or 1.0
+    curvature = simplex_curvature(gram)
     V = A.copy()
     t = 1.0
     active = np.arange(A.shape[0])

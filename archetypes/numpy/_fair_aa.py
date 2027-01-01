@@ -175,7 +175,7 @@ class FairAA(BaseAA):
         self._check_params_vs_data(X)
         return self._fit(X, Z=self._scaled_Z(X, Z))
 
-    def _solve(self, X, A, B, Z):
+    def _solve(self, X, A, B, rng, Z):
         loss = fit_gram(
             A, B, make_gram_dot(X), sq_norm(X), method=self.method, Z=Z, **self._solver_params()
         )

@@ -76,7 +76,7 @@ def test_loss_never_increases(name, method):
 
 @pytest.mark.parametrize("method", ["pgd", "pseudo_pgd"])
 @pytest.mark.parametrize("scale", [2.0**-10, 2.0**10])
-@pytest.mark.parametrize("name", GRADIENT)
+@pytest.mark.parametrize("name", ESTIMATORS)
 def test_does_not_depend_on_units(name, scale, method):
     Estimator, k, data = ESTIMATORS[name]
     params = {"method": method, "random_state": 0}
@@ -104,7 +104,7 @@ def test_init(name, init):
     assert model.archetypes_init_.shape == model.archetypes_.shape
 
 
-@pytest.mark.parametrize("name", ["AA", "KernelAA"])
+@pytest.mark.parametrize("name", ["AA", "ADA", "KernelAA"])
 def test_transform_does_not_depend_on_the_batch(name):
     model = ESTIMATORS[name][0](3, random_state=0).fit(X)
 
@@ -121,7 +121,7 @@ def test_transform_far_from_the_origin():
     np.testing.assert_allclose(shifted.transform(X + 1000), model.transform(X), atol=1e-3)
 
 
-@pytest.mark.parametrize("name", ["AA", "KernelAA", "FairAA"])
+@pytest.mark.parametrize("name", ["AA", "ADA", "KernelAA", "FairAA"])
 def test_transform_is_as_good_as_fit(name):
     Estimator, k, data = ESTIMATORS[name]
     params = {"kernel": "linear"} if name == "KernelAA" else {}

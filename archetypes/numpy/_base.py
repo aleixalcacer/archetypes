@@ -65,7 +65,7 @@ class BaseAA(TransformerMixin, BaseEstimator):
         self.verbose = verbose
         self.random_state = random_state
 
-    def _solve(self, X, A, B, **data):
+    def _solve(self, X, A, B, rng, **data):
         """Optimise from A and B. Returns A, B and the loss at each iteration."""
         raise NotImplementedError
 
@@ -172,7 +172,7 @@ class BaseAA(TransformerMixin, BaseEstimator):
                 self.B_init_ = deepcopy(B)
                 self.archetypes_init_ = self._archetypes(X, B)
 
-            A, B, loss = self._solve(X, A, B, **data)
+            A, B, loss = self._solve(X, A, B, rng, **data)
             if best is None or loss[-1] < best[2][-1]:
                 best = A, B, loss
 
