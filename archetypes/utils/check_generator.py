@@ -4,11 +4,11 @@ import numpy as np
 
 
 def check_generator_numpy(seed=None):
-    """Check if generator is an int, a Generator or None and return a Generator.
+    """Check if generator is an int, a Generator, a RandomState or None, and return a generator.
 
     Parameters
     ----------
-    generator : int, Generator or None
+    seed : int, Generator, RandomState or None
         The generator to check. If None, the default generator is used.
 
     Returns
@@ -20,7 +20,7 @@ def check_generator_numpy(seed=None):
         return np.random.mtrand._rand
     if isinstance(seed, numbers.Integral):
         return np.random.RandomState(seed)
-    if isinstance(seed, np.random.RandomState):
+    if isinstance(seed, (np.random.Generator, np.random.RandomState)):
         return seed
     raise ValueError("%r cannot be used to seed a numpy.random.RandomState instance" % seed)
 
