@@ -6,16 +6,8 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25882111.svg)](https://doi.org/10.5281/zenodo.25882111)
 [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.0-4baaaa.svg)](https://github.com/aleixalcacer/archetypes/blob/main/CODE_OF_CONDUCT.md)
 
-**archetypes** is a [scikit-learn](https://scikit-learn.org) compatible Python package for archetypal analysis.
-
-Archetypal analysis describes each observation as a mixture of a few extreme, easy to interpret profiles: the archetypes.
-Where clustering looks for typical cases, archetypal analysis looks for the pure types at the boundary of the data.
-
-![Iris flowers as mixtures of three archetypes, and the profile of each archetype](https://raw.githubusercontent.com/aleixalcacer/archetypes/main/docs/_static/readme.png)
-
-**[Documentation](https://archetypes.readthedocs.io)** ·
-**[Tutorials](https://archetypes.readthedocs.io/en/latest/getting_started/tutorial.html)** ·
-**[Changelog](https://github.com/aleixalcacer/archetypes/blob/main/CHANGELOG.md)**
+**archetypes** is a [scikit-learn](https://scikit-learn.org) compatible Python package for archetypal analysis. See the
+[documentation](https://archetypes.readthedocs.io) for the tutorials and the API reference.
 
 ## Installation
 
@@ -23,50 +15,29 @@ Where clustering looks for typical cases, archetypal analysis looks for the pure
 pip install archetypes
 ```
 
-To install the development version, which needs a C compiler:
-
-```bash
-pip install git+https://github.com/aleixalcacer/archetypes.git
-```
-
 ## Usage
 
-The models follow the scikit-learn API:
-
 ```python
-import matplotlib.pyplot as plt
 from sklearn.datasets import load_iris
 
 from archetypes import AA
-from archetypes.visualization import percentile_bar, simplex
 
-iris = load_iris()
-X = iris.data
+X = load_iris().data
 
-model = AA(n_archetypes=3, max_iter=2000, random_state=0)
-A = model.fit_transform(X)  # how much of each archetype there is in each flower
+model = AA(n_archetypes=3, max_iter=2000, random_state=0).fit(X)
 
-model.archetypes_  # the archetypes, in the units of X
-
-fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4), layout="constrained")
-simplex(A, ax=left, legend=False)
-percentile_bar(model.archetypes_, X, feature_names=iris.feature_names, ax=right)
-plt.show()
+model.archetypes_  # the archetypes
+model.coefficients_  # each sample as a mixture of the archetypes
 ```
-
-The data is used as given. If the features have different units or scales, consider standardizing them first.
 
 ## Models
 
-| Model      | Use it when                                                                        |
-|------------|------------------------------------------------------------------------------------|
-| `AA`       | You want the standard archetypal analysis. It also takes sparse data.              |
-| `ADA`      | The archetypes must be real observations (archetypoids).                           |
-| `KernelAA` | The structure of the data is not linear.                                           |
-| `FairAA`   | The result should not depend on a sensitive feature.                               |
-| `NAA`      | You want archetypes of the rows and the columns at once, or of any other dimension. |
-
-The package also has functions to plot the results, sort the data by archetype and generate synthetic data.
+- `AA`: archetypal analysis ([Cutler and Breiman, 1994](https://doi.org/10.2307/1269949))
+- `KernelAA`: kernel archetypal analysis ([Mørup and Hansen, 2012](https://doi.org/10.1016/j.neucom.2011.06.033))
+- `ADA`: archetypoid analysis ([Vinué et al., 2015](https://doi.org/10.1016/j.csda.2015.01.018))
+- `FairAA`: fair archetypal analysis ([Alcacer and Epifanio, 2025](https://doi.org/10.48550/arXiv.2507.12021))
+- `NAA`: archetypal analysis along several dimensions; with two, it is biarchetype analysis
+  ([Alcacer et al., 2024](https://doi.org/10.1109/TPAMI.2024.3400730))
 
 ## Citation
 
@@ -83,11 +54,7 @@ If you use archetypes in your research, please cite it:
 }
 ```
 
-This DOI always points to the latest version. To cite the exact one you used, take its DOI from
-[Zenodo](https://doi.org/10.5281/zenodo.25882111).
-
-Please also cite the paper of the model you use. They are listed in the
-[references](https://archetypes.readthedocs.io/en/latest/reference/references.html).
+Please also cite the paper of the model you use.
 
 ## Contributing
 
