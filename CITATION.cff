@@ -7,6 +7,7 @@ authors:
     given-names: Aleix
   - family-names: Wang
     given-names: Zanchenling
+doi: 10.5281/zenodo.25882111
 repository-code: https://github.com/aleixalcacer/archetypes
 url: https://archetypes.readthedocs.io
 license: BSD-3-Clause
