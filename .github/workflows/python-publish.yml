@@ -21,6 +21,9 @@ jobs:
       with:
         python-version: ${{ matrix.python-version }}
     - name: Build wheel
+      env:
+        # otherwise the wheels only install on the macOS version of the runner, or later
+        MACOSX_DEPLOYMENT_TARGET: "11.0"
       run: |
         uv build --wheel
 
