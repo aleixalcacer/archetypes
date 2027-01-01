@@ -1,7 +1,10 @@
 """Checks that every estimator must pass."""
 
+import warnings
+
 import numpy as np
 import pytest
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from archetypes import AA, ADA, NAA, FairAA, KernelAA
@@ -62,6 +65,18 @@ def test_one_archetype(name):
     if name == "ADA":  # archetypoids are samples
         mean = X[np.argmin(np.sum((X - mean) ** 2, axis=1))]
     np.testing.assert_allclose(model.archetypes_.squeeze(), mean)
+
+
+@pytest.mark.parametrize("name", GRADIENT)
+def test_warns_if_it_does_not_converge(name):
+    Estimator, k, data = ESTIMATORS[name]
+
+    with pytest.warns(ConvergenceWarning, match="max_iter=2"):
+        Estimator(k, max_iter=2, random_state=0).fit(X, **data)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ConvergenceWarning)
+        Estimator(k, max_iter=5000, tol=1e-4, random_state=0).fit(X, **data)
 
 
 @pytest.mark.parametrize("method", ["pgd", "pseudo_pgd"])
