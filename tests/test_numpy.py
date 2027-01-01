@@ -3,7 +3,7 @@ import pytest
 from archetypes.numpy._projection import l1_normalize_proj, unit_simplex_proj
 from scipy.sparse import csr_matrix
 
-from archetypes import AA, ADA, BiAA
+from archetypes import AA, ADA, NAA, BiAA
 
 # create a test using pytest
 
@@ -42,38 +42,21 @@ def test_AA(method, method_params, data_format):
     assert np.allclose(trans_data.sum(axis=1), 1.0)
 
 
-@pytest.mark.parametrize(
-    "method,method_params",
-    [
-        ("nnls", None),
-        ("nnls", {"max_iter_optimizer": 100, "const": 10}),
-        ("pgd", None),
-        ("pgd", {"max_iter_optimizer": 20, "beta": 0.8}),
-        ("pseudo_pgd", None),
-        ("pseudo_pgd", {"max_iter_optimizer": 15, "beta": 0.7}),
-    ],
-)
+@pytest.mark.parametrize("method", ["pgd", "pseudo_pgd"])
 @pytest.mark.parametrize("data_format", ["dense", "sparse"])
-def test_BiAA(method, method_params, data_format):
-    shape = (100, 100)
-    data = np.random.uniform(size=(shape))
+def test_BiAA_is_deprecated_NAA(method, data_format):
+    data = np.random.default_rng(0).uniform(size=(30, 20))
+    X = csr_matrix(data) if data_format == "sparse" else data
+    params = {"n_archetypes": (5, 4), "method": method, "random_state": 0}
 
-    if data_format == "sparse":
-        if method == "nnls":
-            pytest.skip("nnls does not support sparse input")
-        data = csr_matrix(data)
+    with pytest.warns(FutureWarning, match="Use `NAA` instead"):
+        model = BiAA(**params)
+    expected = NAA(**params).fit(data)
+    model.fit(X)
 
-    n_archetypes = (5, 4)
-    model = BiAA(n_archetypes=n_archetypes, method=method, method_params=method_params)
-    trans_data = model.fit_transform(data)
-
-    model = BiAA(n_archetypes=n_archetypes, method=method, method_params=method_params)
-    model = model.fit(data)
-
-    for i in range(len(n_archetypes)):
-        assert trans_data[i].shape == (shape[i], n_archetypes[i])
-        assert np.allclose(model.coefficients_[i].sum(axis=1), 1.0)
-        assert np.allclose(trans_data[i].sum(axis=1), 1.0)
+    np.testing.assert_allclose(model.archetypes_, expected.archetypes_)
+    for A, A_expected in zip(model.coefficients_, expected.coefficients_):
+        np.testing.assert_allclose(A, A_expected)
 
 
 @pytest.mark.parametrize(
@@ -93,8 +76,6 @@ def test_BiAA(method, method_params, data_format):
     ],
 )
 def test_NAA(method, method_params, shape, n_archetypes):
-    from archetypes import NAA
-
     data = np.random.uniform(size=(shape))
 
     model = NAA(n_archetypes=n_archetypes, method=method, method_params=method_params)
