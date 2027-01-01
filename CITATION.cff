@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it as below.
+type: software
+title: "archetypes: A scikit-learn compatible Python package for archetypal analysis"
+authors:
+  - family-names: Alcacer
+    given-names: Aleix
+  - family-names: Wang
+    given-names: Zanchenling
+repository-code: https://github.com/aleixalcacer/archetypes
+url: https://archetypes.readthedocs.io
+license: BSD-3-Clause
