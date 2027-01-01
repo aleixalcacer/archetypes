@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.14.0 (unreleased)
+
+### Changes to take into account
+
+- **The default values find better solutions**: `init="aa_plus_plus"`, `n_init=3` (1 in `ADA`) and `max_iter=5000`, instead
+  of `"uniform"`, 1 and 300. Fitting takes longer, and the results differ. Pass the old values to get the old behavior.
+- `init_params` is removed, because no initialization method has parameters. Before, wrong names were ignored.
+- Python 3.9 and 3.10 are no longer supported.
+
+### New
+
+- `score` returns the proportion of variance explained by the archetypes, so the models work with `GridSearchCV`.
+- `inverse_transform` reconstructs the data from the coefficients.
+- `get_feature_names_out`, and with it `set_output(transform="pandas")`.
+- All the initialization methods take sparse data, and `KernelAA` has `aa_plus_plus`.
+- Wheels for Linux on ARM and macOS on Intel.
+
+### Fixed
+
+- `method="nnls"` no longer fails with "Maximum number of iterations reached" on data with many samples.
+- `aa_plus_plus` and `furthest_sum` work if the data has repeated samples.
+- `transform` of `KernelAA` only computes the kernel with the samples that form the archetypes, so it is much faster.
+
+### Removed
+
+- `opt_einsum` is no longer a dependency.
+
 ## 0.13.1
 
 - The macOS wheels install on macOS 11 and later. The ones of 0.13.0 need macOS 26.

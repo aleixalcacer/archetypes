@@ -2,12 +2,12 @@ import numpy as np
 from sklearn.metrics.pairwise import pairwise_kernels
 from sklearn.utils._param_validation import StrOptions
 
-from ._base import BaseAA
-from ._inits import furthest_sum_kernel, uniform
+from ._base import SamplesAA, explained_variance
+from ._inits import aa_plus_plus_kernel, furthest_sum_kernel, uniform
 from ._pgd import fit_gram, solve_coefficients
 
 
-class KernelAA(BaseAA):
+class KernelAA(SamplesAA):
     """
     Kernel Archetype Analysis.
 
@@ -23,20 +23,18 @@ class KernelAA(BaseAA):
         the following: 'linear', 'poly', 'rbf', 'sigmoid'.
     kernel_params : dict, default=None
         Additional keyword arguments to pass to the kernel function.
-    max_iter : int, default=300
+    max_iter : int, default=5000
         Maximum number of iterations of the archetype analysis algorithm
         for a single run.
     tol : float, default=1e-6
         Relative tolerance of two consecutive iterations to declare convergence.
-    init : str, default='uniform'
+    init : str, default='aa_plus_plus'
         Method used to initialize the archetypes, must be one of
-        the following: 'uniform' or 'furthest_sum'.
+        the following: 'uniform', 'furthest_sum' or 'aa_plus_plus'.
         See :ref:`initialization-methods`.
-    n_init : int, default=1
+    n_init : int, default=3
         Number of time the archetype analysis algorithm will be run with different
         initializations. The final results will be the best output of n_init consecutive runs.
-    init_params : dict, default=None
-        Additional keyword arguments to pass to the initialization method.
     save_init : bool, default=False
         If True, save the initial archetypes in the attribute `archetypes_init_`,
     method: str, default='pgd'
@@ -61,10 +59,10 @@ class KernelAA(BaseAA):
         The number of archetypes after fitting.
     archetypes_init_ : np.ndarray
         The initial archetypes. It is only available if `save_init=True`.
-    coefficients_, A_ : np.ndarray
+    coefficients_ : np.ndarray
         The similarity degree of each sample to each archetype.
         It has shape `(n_samples, n_archetypes)`.
-    arch_coefficients_, B_ : np.ndarray
+    arch_coefficients_ : np.ndarray
         The similarity degree of each archetype to each sample.
         It has shape `(n_archetypes, n_samples)`.
     labels_ : np.ndarray
@@ -72,15 +70,15 @@ class KernelAA(BaseAA):
         It has shape `(n_samples,)`.
     loss_ : list
         The loss at each iteration.
-    rss_, reconstruction_error_ : float
+    rss_ : float
         The residual sum of squares of the fitted data, in the feature space.
     """
 
     _parameter_constraints: dict = {
-        **BaseAA._parameter_constraints,
+        **SamplesAA._parameter_constraints,
         "kernel": [StrOptions({"linear", "poly", "rbf", "sigmoid"})],
         "kernel_params": [dict, None],
-        "init": [StrOptions({"uniform", "furthest_sum"})],
+        "init": [StrOptions({"uniform", "furthest_sum", "aa_plus_plus"})],
     }
 
     def __init__(
@@ -89,11 +87,10 @@ class KernelAA(BaseAA):
         *,
         kernel="rbf",
         kernel_params=None,
-        max_iter=300,
+        max_iter=5000,
         tol=1e-6,
-        init="uniform",
-        n_init=1,
-        init_params=None,
+        init="aa_plus_plus",
+        n_init=3,
         save_init=False,
         method="pgd",
         method_params=None,
@@ -106,7 +103,6 @@ class KernelAA(BaseAA):
             tol=tol,
             init=init,
             n_init=n_init,
-            init_params=init_params,
             save_init=save_init,
             method=method,
             method_params=method_params,
@@ -123,8 +119,12 @@ class KernelAA(BaseAA):
         )
 
     def _init_archetypes(self, X, n_archetypes, rng, K):
-        init = {"uniform": uniform, "furthest_sum": furthest_sum_kernel}[self.init]
-        return init(K, n_archetypes, random_state=rng, **(self.init_params or {}))
+        init = {
+            "uniform": uniform,
+            "furthest_sum": furthest_sum_kernel,
+            "aa_plus_plus": aa_plus_plus_kernel,
+        }[self.init]
+        return init(K, n_archetypes, random_state=rng)
 
     def _fit(self, X):
         self.X_ = X.copy()  # transform needs the kernel between the new and the original data
@@ -139,6 +139,17 @@ class KernelAA(BaseAA):
         return A, B, *fit_gram(A, B, K.__matmul__, np.trace(K), method=self.method, **params)
 
     def _transform(self, X):
-        XDt = self._kernel(X, self.X_) @ self.B_.T
-        gram = self.B_ @ self._kernel(self.X_) @ self.B_.T
-        return solve_coefficients(XDt, gram)
+        return solve_coefficients(*self._inner_products(X))
+
+    def _inner_products(self, X):
+        """Inner products, in the feature space, of the archetypes with X and with themselves."""
+        # the archetypes are mixtures of a few samples, so the kernel of the others is not needed
+        used = np.flatnonzero(self.B_.any(axis=0))
+        B, X_used = self.B_[:, used].astype(np.float64), self.X_[used]
+        return self._kernel(X, X_used) @ B.T, B @ self._kernel(X_used) @ B.T
+
+    def _score(self, X, A):
+        XDt, gram = self._inner_products(X)
+        K = self._kernel(X)
+        residual = np.trace(K) - 2 * np.sum(A * XDt) + np.sum((A @ gram) * A)
+        return explained_variance(residual, np.trace(K) - K.mean() * len(K))

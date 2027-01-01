@@ -59,4 +59,4 @@ least squares problem, with an extra equation that makes it sum to one. It does 
 | Parameter            | Type  | Default | Description                                                                      |
 |----------------------|-------|---------|----------------------------------------------------------------------------------|
 | `const`              | float | 100.0   | The weight of the equation that makes the rows sum to one.                       |
-| `max_iter_optimizer` | int   | 100     | The maximum number of iterations of each problem, see {func}`scipy.optimize.nnls`. |
+| `max_iter_optimizer` | int   | None    | The maximum number of iterations of each problem, see {func}`scipy.optimize.nnls`. |

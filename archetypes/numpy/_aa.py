@@ -4,12 +4,12 @@ from sklearn.utils._param_validation import StrOptions
 from sklearn.utils.validation import validate_data
 
 from ..utils import nnls
-from ._base import BaseAA
+from ._base import SamplesAA
 from ._nnls import fit_nnls
 from ._pgd import centered_gram, fit_gram, solve_coefficients
 
 
-class AA(BaseAA):
+class AA(SamplesAA):
     """
     Archetype Analysis.
 
@@ -17,20 +17,18 @@ class AA(BaseAA):
     ----------
     n_archetypes: int
         The number of archetypes to compute.
-    max_iter : int, default=300
+    max_iter : int, default=5000
         Maximum number of iterations of the archetype analysis algorithm
         for a single run.
     tol : float, default=1e-6
         Relative tolerance of two consecutive iterations to declare convergence.
-    init : str, default='uniform'
+    init : str, default='aa_plus_plus'
         Method used to initialize the archetypes, must be one of
         the following: 'uniform', 'furthest_sum', 'furthest_first' or 'aa_plus_plus'.
         See :ref:`initialization-methods`.
-    n_init : int, default=1
+    n_init : int, default=3
         Number of time the archetype analysis algorithm will be run with different
         initializations. The final results will be the best output of n_init consecutive runs.
-    init_params : dict, default=None
-        Additional keyword arguments to pass to the initialization method.
     save_init : bool, default=False
         If True, save the initial archetypes in the attribute `archetypes_init_`,
     method: str, default='pgd'
@@ -53,10 +51,10 @@ class AA(BaseAA):
         The number of archetypes after fitting.
     archetypes_init_ : np.ndarray
         The initial archetypes. It is only available if `save_init=True`.
-    coefficients_, A_ : np.ndarray
+    coefficients_ : np.ndarray
         The similarity degree of each sample to each archetype.
         It has shape `(n_samples, n_archetypes)`.
-    arch_coefficients_, B_ : np.ndarray
+    arch_coefficients_ : np.ndarray
         The similarity degree of each archetype to each sample.
         It has shape `(n_archetypes, n_samples)`.
     labels_ : np.ndarray
@@ -64,12 +62,12 @@ class AA(BaseAA):
         It has shape `(n_samples,)`.
     loss_ : list
         The loss at each iteration.
-    rss_, reconstruction_error_ : float
+    rss_ : float
         The residual sum of squares of the fitted data.
     """
 
     _parameter_constraints: dict = {
-        **BaseAA._parameter_constraints,
+        **SamplesAA._parameter_constraints,
         "method": [StrOptions({"nnls", "pgd", "pseudo_pgd"})],
     }
 

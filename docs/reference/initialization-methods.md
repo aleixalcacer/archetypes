@@ -3,7 +3,10 @@
 # Initialization Methods
 
 Initialization methods are used to select the initial archetypes for the archetypal analysis.
-The choice of initialization method may have a significant impact on the results.
+The choice of initialization method may have a significant impact on the results, because the problem is not convex.
+The models therefore run several initializations and keep the best result, `n_init=3` by default (1 in `ADA`). Increase it
+for a more thorough search.
+
 The available initialization methods are:
 
 ## Uniform
@@ -25,7 +28,7 @@ selected using the same criteria.
 
 ## AA++
 
-AA++ {cite:p}`mair_archetypal_2024` starts by selecting the first archetype randomly at uniform.
+The default. AA++ {cite:p}`mair_archetypal_2024` starts by selecting the first archetype randomly at uniform.
 The second archetype is chosen based on a distribution that assigns probabilities proportional to the distances
 from the first archetype.
 Subsequent archetypes are selected using a probability distribution where the likelihood of choosing a

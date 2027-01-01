@@ -7,11 +7,11 @@ from sklearn.utils._param_validation import Interval
 from sklearn.utils.extmath import squared_norm
 from sklearn.utils.validation import check_is_fitted
 
-from ._base import BaseAA
+from ._base import SamplesAA
 from ._pgd import centered_gram, fit_gram, solve_coefficients
 
 
-class FairAA(BaseAA):
+class FairAA(SamplesAA):
     """
     Fair Archetype Analysis.
 
@@ -24,20 +24,18 @@ class FairAA(BaseAA):
         The number of archetypes to compute.
     fairness_const: float, default=200.0
         Weight of the fairness penalty, `fairness_const * ||Z.T @ A||^2`.
-    max_iter : int, default=300
+    max_iter : int, default=5000
         Maximum number of iterations of the archetype analysis algorithm
         for a single run.
     tol : float, default=1e-6
         Relative tolerance of two consecutive iterations to declare convergence.
-    init : str, default='uniform'
+    init : str, default='aa_plus_plus'
         Method used to initialize the archetypes, must be one of
         the following: 'uniform', 'furthest_sum', 'furthest_first' or 'aa_plus_plus'.
         See :ref:`initialization-methods`.
-    n_init : int, default=1
+    n_init : int, default=3
         Number of time the archetype analysis algorithm will be run with different
         initializations. The final results will be the best output of n_init consecutive runs.
-    init_params : dict, default=None
-        Additional keyword arguments to pass to the initialization method.
     save_init : bool, default=False
         If True, save the initial archetypes in the attribute `archetypes_init_`,
     method: str, default='pgd'
@@ -60,10 +58,10 @@ class FairAA(BaseAA):
         The number of archetypes after fitting.
     archetypes_init_ : np.ndarray
         The initial archetypes. It is only available if `save_init=True`.
-    coefficients_, A_ : np.ndarray
+    coefficients_ : np.ndarray
         The similarity degree of each sample to each archetype.
         It has shape `(n_samples, n_archetypes)`.
-    arch_coefficients_, B_ : np.ndarray
+    arch_coefficients_ : np.ndarray
         The similarity degree of each archetype to each sample.
         It has shape `(n_archetypes, n_samples)`.
     labels_ : np.ndarray
@@ -71,12 +69,12 @@ class FairAA(BaseAA):
         It has shape `(n_samples,)`.
     loss_ : list
         The loss at each iteration, including the fairness penalty.
-    rss_, reconstruction_error_ : float
+    rss_ : float
         The residual sum of squares of the fitted data, without the penalty.
     """
 
     _parameter_constraints: dict = {
-        **BaseAA._parameter_constraints,
+        **SamplesAA._parameter_constraints,
         "fairness_const": [Interval(Real, 0, None, closed="left")],
     }
 
@@ -85,11 +83,10 @@ class FairAA(BaseAA):
         n_archetypes,
         *,
         fairness_const=200,
-        max_iter=300,
+        max_iter=5000,
         tol=1e-6,
-        init="uniform",
-        n_init=1,
-        init_params=None,
+        init="aa_plus_plus",
+        n_init=3,
         save_init=False,
         method="pgd",
         method_params=None,
@@ -102,7 +99,6 @@ class FairAA(BaseAA):
             tol=tol,
             init=init,
             n_init=n_init,
-            init_params=init_params,
             save_init=save_init,
             method=method,
             method_params=method_params,
@@ -194,9 +190,31 @@ class FairAA(BaseAA):
         """
         check_is_fitted(self)
         X = self._validate_data(X, reset=False)
-        Z = self._scaled_Z(X, Z)
+        return self._transform(X, Z).astype(X.dtype)
 
+    def _transform(self, X, Z):
         origin = self.archetypes_.mean(axis=0, dtype=np.float64)
         D = self.archetypes_ - origin
-        A = solve_coefficients(X @ D.T - origin @ D.T, D @ D.T, Z)
-        return A.astype(X.dtype)
+        return solve_coefficients(X @ D.T - origin @ D.T, D @ D.T, self._scaled_Z(X, Z))
+
+    def score(self, X, y=None, Z=None):
+        """
+        Proportion of the variance of X explained by the archetypes, without the penalty.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The data to approximate with the fitted archetypes.
+        y : Ignored
+            Not used, present here for API consistency by convention.
+        Z : array-like of shape (n_samples, n_sensitive_features)
+            Sensitive features, as in `transform`.
+
+        Returns
+        -------
+        score : float
+            One minus the residual sum of squares over the total one. The best value is 1.
+        """
+        check_is_fitted(self)
+        X = self._validate_data(X, reset=False)
+        return self._score(X, self._transform(X, Z))

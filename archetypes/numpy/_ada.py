@@ -4,11 +4,11 @@ import numpy as np
 from sklearn.utils._param_validation import Interval, StrOptions
 
 from ._aa import fit_aa
-from ._base import BaseAA
+from ._base import SamplesAA
 from ._swap import assign, build, solve_simplex, swap
 
 
-class ADA(BaseAA):
+class ADA(SamplesAA):
     """
     Archetypoid Analysis.
 
@@ -24,19 +24,17 @@ class ADA(BaseAA):
     ----------
     n_archetypes: int
         The number of archetypes to compute.
-    max_iter : int, default=300
+    max_iter : int, default=5000
         Maximum number of iterations of archetypal analysis, and of exchanges, for a single run.
     tol : float, default=1e-6
         Relative tolerance of two consecutive iterations to declare convergence.
-    init : str, default='uniform'
+    init : str, default='aa_plus_plus'
         Method used to initialize the archetypes, must be one of
         the following: 'uniform', 'furthest_sum', 'furthest_first' or 'aa_plus_plus'.
         See :ref:`initialization-methods`.
     n_init : int, default=1
         Number of time the archetype analysis algorithm will be run with different
         initializations. The final results will be the best output of n_init consecutive runs.
-    init_params : dict, default=None
-        Additional keyword arguments to pass to the initialization method.
     save_init : bool, default=False
         If True, save the initial archetypes in the attribute `archetypes_init_`,
     method: str, default='pgd'
@@ -66,10 +64,10 @@ class ADA(BaseAA):
     archetypes_init_ : np.ndarray
         The initial archetypes of archetypal analysis. It is only available if `save_init=True`.
         With `subsample_size`, each subsample has its own and these are not used.
-    coefficients_, A_ : np.ndarray
+    coefficients_ : np.ndarray
         The similarity degree of each sample to each archetype.
         It has shape `(n_samples, n_archetypes)`.
-    arch_coefficients_, B_ : np.ndarray
+    arch_coefficients_ : np.ndarray
         The similarity degree of each archetype to each sample.
         It has shape `(n_archetypes, n_samples)`.
     labels_ : np.ndarray
@@ -77,12 +75,12 @@ class ADA(BaseAA):
         It has shape `(n_samples,)`.
     loss_ : list
         The loss after each exchange or, with `subsample_size`, after each subsample.
-    rss_, reconstruction_error_ : float
+    rss_ : float
         The residual sum of squares of the fitted data.
     """
 
     _parameter_constraints: dict = {
-        **BaseAA._parameter_constraints,
+        **SamplesAA._parameter_constraints,
         "method": [StrOptions({"nnls", "pgd", "pseudo_pgd"})],
         "subsample_size": [Interval(Integral, 1, None, closed="left"), None],
         "n_subsamples": [Interval(Integral, 1, None, closed="left")],
@@ -92,11 +90,10 @@ class ADA(BaseAA):
         self,
         n_archetypes,
         *,
-        max_iter=300,
+        max_iter=5000,
         tol=1e-6,
-        init="uniform",
+        init="aa_plus_plus",
         n_init=1,
-        init_params=None,
         save_init=False,
         method="pgd",
         method_params=None,
@@ -111,7 +108,6 @@ class ADA(BaseAA):
             tol=tol,
             init=init,
             n_init=n_init,
-            init_params=init_params,
             save_init=save_init,
             method=method,
             method_params=method_params,
