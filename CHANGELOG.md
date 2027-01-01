@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1
+
+- The macOS wheels install on macOS 11 and later. The ones of 0.13.0 need macOS 26.
+- The README explains the models with an example, and the package has a DOI.
+
 ## 0.13.0
 
 This version keeps the methods used in the literature, puts them on one solver and simplifies the plots. Some code
