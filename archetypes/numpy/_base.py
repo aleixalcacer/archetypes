@@ -1,8 +1,10 @@
+import warnings
 from copy import deepcopy
 from numbers import Integral, Real
 
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin, _fit_context
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.utils import check_random_state
 from sklearn.utils._param_validation import Interval, StrOptions
 from sklearn.utils.validation import check_is_fitted, validate_data
@@ -179,6 +181,14 @@ class BaseAA(TransformerMixin, BaseEstimator):
         self.A_, self.B_, self.loss_ = best
         self.archetypes_ = self._archetypes(X, self.B_)
         self.n_iter_ = len(self.loss_) - 1
+        if self.n_iter_ == self.max_iter:
+            warnings.warn(
+                f"{type(self).__name__} stopped at max_iter={self.max_iter} before converging. "
+                "Increase max_iter or, if the features have very different scales, standardize "
+                "them.",
+                ConvergenceWarning,
+                stacklevel=2,
+            )
         self.rss_ = self._rss(X, self.A_, self.loss_[-1])
         self.labels_ = self._labels(self.A_)
         self.n_archetypes_ = self.archetypes_.shape[0]
