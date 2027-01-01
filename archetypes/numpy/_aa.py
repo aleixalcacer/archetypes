@@ -5,7 +5,7 @@ import scipy.sparse as sp
 from sklearn.base import BaseEstimator, TransformerMixin, _fit_context
 from sklearn.utils import check_random_state
 from sklearn.utils._param_validation import Interval, StrOptions
-from sklearn.utils.extmath import squared_norm
+from sklearn.utils.extmath import row_norms, squared_norm
 from sklearn.utils.validation import check_is_fitted, validate_data
 
 from ..utils import nnls
@@ -37,7 +37,7 @@ class AA(TransformerMixin, BaseEstimator):
         Additional keyword arguments to pass to the initialization method.
     save_init : bool, default=False
         If True, save the initial archetypes in the attribute `archetypes_init_`,
-    method: str, default='nnls'
+    method: str, default='pgd'
         The optimization method to use for the archetypes and the coefficients,
         must be one of the following: 'nnls', 'pgd', 'pseudo_pgd'. See :ref:`optimization-methods`.
     method_params : dict, default=None
@@ -334,7 +334,7 @@ def nnls_fit_transform(X, A, B, archetypes, *, max_iter, tol, verbose, **params)
         archetypes = np.matmul(B, X, out=archetypes)
 
         rss = squared_norm(X - A @ archetypes)
-        convergence = abs(loss_list[-1] - rss) < tol
+        convergence = abs(loss_list[-1] - rss) <= tol * loss_list[-1]
         loss_list.append(rss)
         if verbose and i % 10 == 0:  # Verbose mode (print RSS)
             verbose_print_rss(max_iter, rss, i)
@@ -427,19 +427,29 @@ def _pgd_like_optimize_aa(
     **params,
 ):
 
-    # precomputing and memory allocation
-    BX = archetypes  # dense
-    XXt = X @ X.T  # Sparse
-    XXtBt = X @ BX.T  # Dense
-    BXXtBt = BX @ BX.T  # Dense
-    AtXXt = A.T @ XXt  # Dense
+    # XXt is only formed when it is smaller than X; for sparse X it can be far denser
+    if update_B and not sp.issparse(X) and X.shape[0] <= X.shape[1]:
+        XXt = X @ X.T
+
+        def gram_dot(V):
+            return XXt @ V
+
+    else:
+
+        def gram_dot(V):
+            return X @ (X.T @ V)
+
+    X_norm = float(row_norms(X, squared=True).sum())
+    XXtBt = X @ archetypes.T
+    BXXtBt = archetypes @ archetypes.T
 
     A_grad = np.empty_like(A)
     A_new = np.empty_like(A)
-    B_grad = np.empty_like(B)
-    B_new = np.empty_like(B)
+    if update_B:
+        B_grad = np.empty_like(B)
+        B_new = np.empty_like(B)
 
-    rss = float(XXt.trace() - 2 * (A.T @ XXtBt).trace() + np.trace(BXXtBt @ A.T @ A))
+    rss = _gram_rss(X_norm, A, XXtBt, A.T @ A, BXXtBt)
 
     loss_list = [
         rss,
@@ -450,14 +460,10 @@ def _pgd_like_optimize_aa(
 
     for i in range(1, max_iter + 1):
         rss, step_size_A = _pgd_like_update_A_inplace(
-            X,
             A,
-            B,
-            BX,
-            XXt,
-            None,
             XXtBt,
             BXXtBt,
+            X_norm,
             A_grad,
             A_new,
             pseudo_pgd,
@@ -469,15 +475,12 @@ def _pgd_like_optimize_aa(
 
         if update_B:
             rss, step_size_B = _pgd_like_update_B_inplace(
-                X,
                 A,
                 B,
-                BX,
-                XXt,
-                None,
-                AtXXt,
+                gram_dot,
                 XXtBt,
                 BXXtBt,
+                X_norm,
                 B_grad,
                 B_new,
                 pseudo_pgd,
@@ -487,25 +490,29 @@ def _pgd_like_optimize_aa(
                 rss,
             )
 
-        convergence = abs(loss_list[-1] - rss) < tol
+        convergence = abs(loss_list[-1] - rss) <= tol * abs(loss_list[-1])
         loss_list.append(rss)
         if verbose and i % 10 == 0:
             verbose_print_rss(max_iter, rss, i)
         if convergence:
             break
 
-    return A, B, BX, i, loss_list, convergence
+    if update_B:
+        archetypes = B @ X
+
+    return A, B, archetypes, i, loss_list, convergence
+
+
+def _gram_rss(X_norm, L, R, AtA, BXXtBt):
+    """||X - ABX||^2, where sum(L * R) is the inner product of X and ABX."""
+    return float(X_norm - 2 * np.vdot(L, R) + np.vdot(BXXtBt, AtA))
 
 
 def _pgd_like_update_A_inplace(
-    X,
     A,
-    B,
-    BX,
-    XXt,
-    ABX,
     XXtBt,
     BXXtBt,
+    X_norm,
     A_grad,
     A_new,
     pseudo_pgd,
@@ -517,6 +524,8 @@ def _pgd_like_update_A_inplace(
 
     A_grad = np.matmul(A, BXXtBt, out=A_grad)
     A_grad -= XXtBt
+    # steps are relative to the curvature, so they do not depend on the units of X
+    A_grad /= np.linalg.norm(BXXtBt, 2) or 1.0
 
     if pseudo_pgd:
         A_grad -= np.expand_dims(np.einsum("ij,ij->i", A, A_grad), axis=1)
@@ -533,9 +542,7 @@ def _pgd_like_update_A_inplace(
         A_new += A
         project(A_new)
 
-        rss_new = float(
-            XXt.trace() - 2 * (A_new.T @ XXtBt).trace() + np.trace(BXXtBt @ (A_new.T @ A_new))
-        )
+        rss_new = _gram_rss(X_norm, A_new, XXtBt, A_new.T @ A_new, BXXtBt)
 
         # if we make any improvement, break
         improved = rss_new < rss
@@ -555,15 +562,12 @@ def _pgd_like_update_A_inplace(
 
 
 def _pgd_like_update_B_inplace(
-    X,
     A,
     B,
-    BX,
-    XXt,
-    ABX,
-    AtXXt,
+    gram_dot,
     XXtBt,
     BXXtBt,
+    X_norm,
     B_grad,
     B_new,
     pseudo_pgd,
@@ -573,10 +577,11 @@ def _pgd_like_update_B_inplace(
     rss,
 ):
 
-    temp = np.linalg.multi_dot([A.T, A, BX])
-    np.copyto(B_grad, (X @ temp.T).T)
-    np.copyto(AtXXt, (XXt @ A).T)
+    AtA = A.T @ A
+    AtXXt = gram_dot(A).T
+    B_grad = np.matmul(AtA, XXtBt.T, out=B_grad)
     B_grad -= AtXXt
+    B_grad /= (np.linalg.norm(AtA, 2) * X_norm) or 1.0
 
     if pseudo_pgd:
         # TODO: malloc here!
@@ -593,11 +598,9 @@ def _pgd_like_update_B_inplace(
 
         project(B_new)
 
-        rss_new = float(
-            XXt.trace()
-            - 2 * (AtXXt @ B_new.T).trace()
-            + np.trace(B_new @ (XXt @ B_new.T) @ A.T @ A)
-        )
+        XXtBt_new = gram_dot(B_new.T)
+        BXXtBt_new = B_new @ XXtBt_new
+        rss_new = _gram_rss(X_norm, AtXXt, B_new, AtA, BXXtBt_new)
 
         improved = rss_new < rss
         if improved:
@@ -607,9 +610,8 @@ def _pgd_like_update_B_inplace(
 
     if improved:
         np.copyto(B, B_new)
-        np.copyto(BX, B @ X)
-        np.copyto(XXtBt, X @ BX.T)
-        BXXtBt = np.matmul(B, XXtBt, out=BXXtBt)
+        np.copyto(XXtBt, XXtBt_new)
+        np.copyto(BXXtBt, BXXtBt_new)
         rss = rss_new
 
     return rss, step_size_B
