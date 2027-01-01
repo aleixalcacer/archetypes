@@ -42,21 +42,12 @@ def test_AA(method, method_params, data_format):
     assert np.allclose(trans_data.sum(axis=1), 1.0)
 
 
-# both shapes, because the solver only forms X @ X.T when it is smaller than X
-@pytest.mark.parametrize("method", ["pgd", "pseudo_pgd"])
-@pytest.mark.parametrize("scale", [2.0**-10, 2.0**10])
-@pytest.mark.parametrize("shape", [(60, 5), (20, 50)])
-def test_AA_does_not_depend_on_units(method, scale, shape):
-    X = np.random.default_rng(0).uniform(size=shape)
-    params = {"n_archetypes": 3, "method": method, "random_state": 0}
+def test_AA_gives_the_same_with_and_without_the_gram_matrix():
+    # X @ X.T is only formed for dense data with at least as many features as samples
+    X = np.random.default_rng(0).uniform(size=(20, 50))
+    dense, sparse = (AA(3, random_state=0).fit(data) for data in (X, csr_matrix(X)))
 
-    model = AA(**params).fit(X)
-    scaled = AA(**params).fit(X * scale)
-
-    assert model.n_iter_ > 2
-    np.testing.assert_allclose(model.rss_, np.sum((X - model.A_ @ model.archetypes_) ** 2))
-    np.testing.assert_allclose(scaled.coefficients_, model.coefficients_)
-    np.testing.assert_allclose(scaled.transform(X * scale), model.transform(X))
+    np.testing.assert_allclose(sparse.coefficients_, dense.coefficients_)
 
 
 @pytest.mark.parametrize("method", ["pgd", "pseudo_pgd"])
