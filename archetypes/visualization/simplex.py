@@ -71,7 +71,9 @@ def simplex(
     for edge in combinations(vertices, 2):
         ax.plot(*np.transpose(edge), **edges_kw)
 
-    vertices_kw = {"color": colors, "s": 100, "zorder": 2, **(vertices_kw or {})}
+    vertices_kw = {"s": 100, "zorder": 2, **(vertices_kw or {})}
+    if "c" not in vertices_kw:
+        vertices_kw.setdefault("color", colors)
     ax.scatter(*vertices.T, **vertices_kw)
 
     if "c" not in params:
