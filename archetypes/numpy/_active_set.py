@@ -19,7 +19,7 @@ def fit_active_set(X, S, C, **params):
         X,
         S,
         C,
-        solve_S=lambda A: solve_simplex(X @ A.T, A @ A.T),
+        solve_S=lambda A, S: solve_simplex(X @ A.T, A @ A.T, S),
         solve_c=lambda target, c: closest_mixture(X, target, c, scale),
         **params,
     )
@@ -60,8 +60,9 @@ def solve_simplex(XAt, gram, S=None):
         # move towards z until a coefficient reaches zero
         negative = on & (z <= 1e-14)
         blocked = negative.any(axis=1)
-        ratio = np.full_like(z, np.inf)
+        ratio = np.where(negative, 1, np.inf)
         np.divide(s, s - z, out=ratio, where=negative & (s > z))
+        np.minimum(ratio, 1, out=ratio, where=negative)  # so that one is always dropped
         step = np.minimum(ratio.min(axis=1), 1)[:, None]
         z = np.where(blocked[:, None], np.maximum(s + step * (z - s), 0), z)
         dropped = negative & (ratio <= step)

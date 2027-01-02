@@ -5,7 +5,7 @@
 ### New
 
 - `method="active_set"` in `AA` and `ADA`, the algorithm of [Chen et al. (2014)](https://doi.org/10.1109/CVPR.2014.192).
-  It is more precise than the gradient methods, but usually slower. It only takes dense data.
+  It is more precise than the gradient methods. It only takes dense data.
 
 ### Names that change
 

@@ -18,15 +18,15 @@ def fit_alternating(X, S, C, solve_S, solve_c, *, max_iter, tol, verbose=False):
     """
     Archetypal analysis of centered X. Returns S, C, the losses and whether they converged.
 
-    `solve_S(A)` returns the S that minimises ``||X - S @ A||^2``, and `solve_c(target, c)` the c that
-    minimises ``||target - c @ X||^2``, where the c it takes is the current one.
+    `solve_S(A, S)` returns the S that minimises ``||X - S @ A||^2``, and `solve_c(target, c)` the c
+    that minimises ``||target - c @ X||^2``. They take the current S and c to start from them, or None.
     """
     C = C.copy()
     A = C @ X
 
     def update():
         nonlocal S
-        S, R = _solve_used(X, C, A, solve_S)
+        S, R = _solve_used(X, S, C, A, solve_S)
         for k, s in enumerate(S.T):
             sq_norm = s @ s
             if sq_norm == 0:
@@ -44,12 +44,12 @@ def fit_alternating(X, S, C, solve_S, solve_c, *, max_iter, tol, verbose=False):
     losses, converged = iterate(update, loss, max_iter=max_iter, tol=tol, verbose=verbose)
 
     # solve S for the final archetypes, so that fit_transform and transform agree
-    S = solve_S(A)
+    S = solve_S(A, None)
     losses[-1] = float(np.sum((X - S @ A) ** 2))
     return S, C, losses, converged
 
 
-def _solve_used(X, C, A, solve_S):
+def _solve_used(X, S, C, A, solve_S):
     """
     S for the archetypes A = C @ X, and the residual.
 
@@ -59,7 +59,7 @@ def _solve_used(X, C, A, solve_S):
     """
     scale = np.sum(X**2) / len(X)
     for attempt in range(len(A) + 1):
-        S = solve_S(A)
+        S = solve_S(A, S)
         R = X - S @ A
         unused = np.flatnonzero(~S.any(axis=0))
         sq_residuals = np.sum(R**2, axis=1)
