@@ -30,7 +30,9 @@ the {ref}`initialization <initialization-methods>`.
 | `active_set`     | {cite:t}`chen_fast_2014`                                               | `AA` and `ADA` | No          |
 | `nnls`           | {cite:t}`cutler_archetypal_1994`                                       | `AA` and `ADA` | No          |
 
-Start with `pgd`, the default. Use `active_set` if you need more precision and the data is dense.
+Start with `pgd`, the default. Use `active_set` if you need more precision and the data is dense. It works best when each
+sample is a mixture of a few archetypes. `nnls` is the original algorithm, and `active_set` solves the same problems
+exactly.
 
 Select the method with `method`, and pass its parameters as a dictionary in `method_params`:
 
@@ -106,7 +108,8 @@ An archetype that no sample uses would never move, so it is replaced by the samp
 
 `method="active_set"`, by {cite:t}`chen_fast_2014`. It is the same algorithm as `nnls`, but it solves each problem
 exactly, without the penalty, and takes advantage of the archetypes being mixtures of a few samples: it solves their
-problems only on those samples, the active set, adding and dropping samples until no other one helps.
+problems only on those samples, the active set, adding and dropping samples until no other one helps. Each problem starts
+from its solution in the previous iteration, which is usually close.
 
-It needs fewer iterations than the gradient methods and is more precise, but each iteration is slower. It has no
-parameters.
+It needs fewer iterations than the gradient methods and is more precise, but each iteration is slower, because finding
+the sample to add takes a pass over all of them. It has no parameters.
