@@ -8,26 +8,33 @@ from libc.math cimport fmax
 
 
 def l1_normalize_proj(floating[:,::1] X not None):
-    """first non-negative orthant projection, then l1 normalization."""
+    """
+    Set the negative values of each row to zero, and divide it by its sum, in place.
+
+    It is the normalization of PCHA: Mørup and Hansen (2012),
+    https://doi.org/10.1016/j.neucom.2011.06.033
+    """
     cdef:
         floating row_sum
         Py_ssize_t i, j
 
     for i in range(X.shape[0]):
-        for j in range(X.shape[1]):
-            X[i, j] = fmax(X[i, j], 1e-8)
-
-    for i in range(X.shape[0]):
         row_sum = 0.
         for j in range(X.shape[1]):
+            X[i, j] = fmax(X[i, j], 0.)
             row_sum += X[i, j]
         for j in range(X.shape[1]):
-            X[i, j] /= row_sum
+            # a row without positive values has no direction to keep
+            X[i, j] = X[i, j] / row_sum if row_sum > 0 else 1. / X.shape[1]
 
     return
 
 def unit_simplex_proj(floating[:,::1] X not None):
-    """Condat's projection onto the unit simplex."""
+    """
+    Move each row to the closest point of the unit simplex, in place.
+
+    Condat (2016), https://doi.org/10.1007/s10107-015-0946-6
+    """
 
     cdef:
         Py_ssize_t m = X.shape[0], n = X.shape[1]

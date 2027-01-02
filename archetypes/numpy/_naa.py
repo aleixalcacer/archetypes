@@ -15,16 +15,23 @@ from ._pgd import (
 
 class NAA(BaseAA):
     """
-    N-dimensional archetype Analysis.
+    N-dimensional Archetypal Analysis.
 
-    With two dimensions, it is biarchetype analysis (https://doi.org/10.1109/tpami.2024.3400730).
+    Archetypal analysis along all the dimensions of the data at the same time. With two dimensions it
+    is biarchetype analysis [1]_, which finds archetypes of the rows and of the columns, and
+    minimises::
+
+        ||X - S[0] @ C[0] @ X @ C[1].T @ S[1].T||^2
+
+    where the rows of each S (`coefficients_`) and C (`arch_coefficients_`) are non-negative and sum
+    to one. More dimensions add their own pair of matrices.
 
     Parameters
     ----------
     n_archetypes: tuple
         The number of archetypes to compute along each dimension.
     max_iter : int, default=5000
-        Maximum number of iterations of the archetype analysis algorithm
+        Maximum number of iterations of the algorithm
         for a single run.
     tol : float, default=1e-6
         Relative tolerance of two consecutive iterations to declare convergence.
@@ -33,13 +40,14 @@ class NAA(BaseAA):
         the following: 'uniform', 'furthest_sum', 'furthest_first' or 'aa_plus_plus'.
         See :ref:`initialization-methods`.
     n_init : int, default=3
-        Number of times the archetype analysis algorithm will be run with different
+        Number of times the algorithm will be run with different
         initializations. The final results will be the best output of n_init consecutive runs.
     save_init : bool, default=False
-        If True, save the initial archetypes in the attribute `archetypes_init_`,
+        If True, save the initial archetypes in `archetypes_init_` and `arch_coefficients_init_`.
     method: str, default='pgd'
         The optimization method to use for the archetypes and the coefficients,
-        must be one of the following: 'pgd', 'normalized_pgd'. See :ref:`optimization-methods`.
+        must be one of the following: 'pgd', 'normalized_pgd'.
+        See :ref:`optimization-methods`.
     method_params : dict, default=None
         Additional arguments to pass to the optimization method. See :ref:`optimization-methods`.
     verbose : bool, default=False
@@ -64,11 +72,18 @@ class NAA(BaseAA):
     arch_coefficients_ : list of np.ndarray
         The similarity degree of each archetype to each sample. Also available as `C_`.
     labels_ : list of np.ndarray
-        The label of each sample, one array per dimension. It is the index of the closest archetype.
+        The label of each sample, one array per dimension. It is the archetype with the largest coefficient.
     loss_ : list
         The loss at each iteration.
     rss_ : float
         The residual sum of squares of the fitted data.
+
+    References
+    ----------
+    .. [1] Alcacer, A., Epifanio, I. and Gual-Arnau, X. (2024). Biarchetype analysis: Simultaneous
+           learning of observations and features based on extremes. IEEE Transactions on Pattern
+           Analysis and Machine Intelligence, 46(12), 8228-8239.
+           https://doi.org/10.1109/TPAMI.2024.3400730
     """
 
     _parameter_constraints: dict = {

@@ -15,14 +15,23 @@ DENSE_METHODS = ("nnls", "active_set")
 
 class AA(SamplesAA):
     """
-    Archetype Analysis.
+    Archetypal Analysis.
+
+    Each sample is approximated by a mixture of a few archetypes, and each archetype is in turn a
+    mixture of samples [1]_. The archetypes are therefore extreme, but realistic, samples. It
+    minimises::
+
+        ||X - S @ C @ X||^2
+
+    where the rows of S (`coefficients_`) and C (`arch_coefficients_`) are non-negative and sum to
+    one, and ``A = C @ X`` are the archetypes (`archetypes_`).
 
     Parameters
     ----------
     n_archetypes: int
         The number of archetypes to compute.
     max_iter : int, default=5000
-        Maximum number of iterations of the archetype analysis algorithm
+        Maximum number of iterations of the algorithm
         for a single run.
     tol : float, default=1e-6
         Relative tolerance of two consecutive iterations to declare convergence.
@@ -31,13 +40,14 @@ class AA(SamplesAA):
         the following: 'uniform', 'furthest_sum', 'furthest_first' or 'aa_plus_plus'.
         See :ref:`initialization-methods`.
     n_init : int, default=3
-        Number of time the archetype analysis algorithm will be run with different
+        Number of times the algorithm will be run with different
         initializations. The final results will be the best output of n_init consecutive runs.
     save_init : bool, default=False
-        If True, save the initial archetypes in the attribute `archetypes_init_`,
+        If True, save the initial archetypes in `archetypes_init_` and `arch_coefficients_init_`.
     method: str, default='pgd'
         The optimization method to use for the archetypes and the coefficients,
-        must be one of the following: 'nnls', 'pgd', 'normalized_pgd', 'active_set'. See :ref:`optimization-methods`.
+        must be one of the following: 'nnls', 'pgd', 'normalized_pgd', 'active_set'.
+        See :ref:`optimization-methods`.
     method_params : dict, default=None
         Additional arguments to pass to the optimization method. See :ref:`optimization-methods`.
     verbose : bool, default=False
@@ -64,12 +74,17 @@ class AA(SamplesAA):
         The similarity degree of each archetype to each sample. Also available as `C_`.
         It has shape `(n_archetypes, n_samples)`.
     labels_ : np.ndarray
-        The label of each sample. It is the index of the closest archetype.
+        The label of each sample. It is the archetype with the largest coefficient.
         It has shape `(n_samples,)`.
     loss_ : list
         The loss at each iteration.
     rss_ : float
         The residual sum of squares of the fitted data.
+
+    References
+    ----------
+    .. [1] Cutler, A. and Breiman, L. (1994). Archetypal analysis. Technometrics, 36(4), 338-347.
+           https://doi.org/10.2307/1269949
     """
 
     _parameter_constraints: dict = {

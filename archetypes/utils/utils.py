@@ -4,8 +4,11 @@ import scipy
 
 def nnls(X, A, max_iter=None, sum_to_one_weight=100.0):
     """
-    Non-negative Least Squares optimization.
-    X = S @ A
+    Minimise ``||X - S @ A||^2`` with the rows of S non-negative and with sum one.
+
+    Each row of S is a non-negative least squares problem. An extra column, equal to
+    `sum_to_one_weight` in X and A, penalises the rows that do not sum to one, as proposed by Cutler
+    and Breiman (1994), https://doi.org/10.2307/1269949
 
     Parameters
     ----------
@@ -13,28 +16,28 @@ def nnls(X, A, max_iter=None, sum_to_one_weight=100.0):
         The matrix to decompose.
     A: np.ndarray
         The matrix to decompose with.
+    max_iter: int, default=None
+        The maximum number of iterations of each problem.
+    sum_to_one_weight: float, default=100.0
+        The weight of the penalty, relative to the typical norm of the rows of A.
 
     Returns
     -------
     S: np.ndarray
         The coefficients matrix.
     """
-    # the rows of S sum to one, so the origin does not change the solution. Far from it,
-    # `sum_to_one_weight` would be too small to enforce that
+    # the rows of S sum to one, so the origin does not change the solution. Far from it, the
+    # penalty would be too small
     origin = A.mean(axis=0, dtype=np.float64)
     X, A = X - origin, A - origin
 
-    X = np.hstack([X, sum_to_one_weight * np.ones((X.shape[0], 1))])
-    A = np.hstack([A, sum_to_one_weight * np.ones((A.shape[0], 1))])
+    weight = sum_to_one_weight * (np.sqrt(np.sum(A**2) / len(A)) or 1.0)
+    X = np.column_stack([X, np.full(len(X), weight)])
+    A = np.column_stack([A, np.full(len(A), weight)])
 
-    S = np.zeros((X.shape[0], A.shape[0]))
-    for i in range(X.shape[0]):
-        S[i, :] = scipy.optimize.nnls(A.T, X[i, :], maxiter=max_iter)[0]
-
-    S = np.maximum(S, 1e-8)
-    S = S / np.sum(S, axis=1)[:, None]
-
-    return S
+    S = np.array([scipy.optimize.nnls(A.T, x, maxiter=max_iter)[0] for x in X])
+    S[~S.any(axis=1)] = 1  # only with a very small weight
+    return S / S.sum(axis=1, keepdims=True)
 
 
 def arch_einsum(param_tensors, tensor):

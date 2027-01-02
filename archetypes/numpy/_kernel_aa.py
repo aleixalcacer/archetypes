@@ -9,10 +9,15 @@ from ._pgd import fit_gram, solve_coefficients
 
 class KernelAA(SamplesAA):
     """
-    Kernel Archetype Analysis.
+    Kernel Archetypal Analysis.
 
-    This class implements the Kernel Archetype Analysis algorithm, which is a variant of the
-    archetype analysis that uses kernel methods to compute the archetypes.
+    Archetypal analysis in the feature space of a kernel [1]_, which finds archetypes of data that is
+    not linear in the original variables. With ``phi`` the map to that space, it minimises::
+
+        ||phi(X) - S @ C @ phi(X)||^2
+
+    where the rows of S (`coefficients_`) and C (`arch_coefficients_`) are non-negative and sum to
+    one. Only the kernel matrix is needed, whose size is `(n_samples, n_samples)`.
 
     Parameters
     ----------
@@ -24,7 +29,7 @@ class KernelAA(SamplesAA):
     kernel_params : dict, default=None
         Additional keyword arguments to pass to the kernel function.
     max_iter : int, default=5000
-        Maximum number of iterations of the archetype analysis algorithm
+        Maximum number of iterations of the algorithm
         for a single run.
     tol : float, default=1e-6
         Relative tolerance of two consecutive iterations to declare convergence.
@@ -33,13 +38,14 @@ class KernelAA(SamplesAA):
         the following: 'uniform', 'furthest_sum' or 'aa_plus_plus'.
         See :ref:`initialization-methods`.
     n_init : int, default=3
-        Number of time the archetype analysis algorithm will be run with different
+        Number of times the algorithm will be run with different
         initializations. The final results will be the best output of n_init consecutive runs.
     save_init : bool, default=False
-        If True, save the initial archetypes in the attribute `archetypes_init_`,
+        If True, save the initial archetypes in `archetypes_init_` and `arch_coefficients_init_`.
     method: str, default='pgd'
         The optimization method to use for the archetypes and the coefficients,
-        must be one of the following: 'pgd', 'normalized_pgd'. See :ref:`optimization-methods`.
+        must be one of the following: 'pgd', 'normalized_pgd'.
+        See :ref:`optimization-methods`.
     method_params : dict, default=None
         Additional arguments to pass to the optimization method. See :ref:`optimization-methods`.
     verbose : bool, default=False
@@ -68,12 +74,17 @@ class KernelAA(SamplesAA):
         The similarity degree of each archetype to each sample. Also available as `C_`.
         It has shape `(n_archetypes, n_samples)`.
     labels_ : np.ndarray
-        The label of each sample. It is the index of the closest archetype.
+        The label of each sample. It is the archetype with the largest coefficient.
         It has shape `(n_samples,)`.
     loss_ : list
         The loss at each iteration.
     rss_ : float
         The residual sum of squares of the fitted data, in the feature space.
+
+    References
+    ----------
+    .. [1] Mørup, M. and Hansen, L. K. (2012). Archetypal analysis for machine learning and data
+           mining. Neurocomputing, 80, 54-63. https://doi.org/10.1016/j.neucom.2011.06.033
     """
 
     _parameter_constraints: dict = {

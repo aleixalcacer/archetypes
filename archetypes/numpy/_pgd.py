@@ -1,4 +1,10 @@
-"""Projected gradient solvers shared by the estimators.
+"""
+Projected gradient solvers, `method="pgd"` and `method="normalized_pgd"`.
+
+- `pgd` moves each row to the closest point of the simplex: Wang and Wen (2025),
+  https://doi.org/10.1029/2024JH000540
+- `normalized_pgd` divides each row by its sum, as PCHA: Mørup and Hansen (2012),
+  https://doi.org/10.1016/j.neucom.2011.06.033
 
 They minimise ``||X - S @ C @ E||^2`` with the rows of S and C on the simplex. E is X itself in
 AA, X in the feature space in KernelAA and X seen through the other modes in NAA. The solvers
@@ -77,6 +83,7 @@ class ProjectedGradientStep:
         # steps are relative to the curvature, so they do not depend on the units of X
         grad /= curvature or 1.0
         if self.normalize:
+            # the gradient of the loss as a function of V before dividing it by its sum
             grad -= np.einsum("ij,ij->i", V, grad)[:, None]
 
         V_new = np.empty_like(V)
@@ -191,7 +198,9 @@ def solve_coefficients(XAt, gram, Z=None):
     """
     Minimise ``||X - S @ A||^2 + ||Z.T @ S||^2`` over S, given X @ A.T and gram = A @ A.T.
 
-    It is accelerated projected gradient. Without Z each row stops on its own, so the result does
+    It is accelerated projected gradient, by Beck and Teboulle (2009),
+    https://doi.org/10.1137/080716542, with the restarts of O'Donoghue and Candès (2015),
+    https://doi.org/10.1007/s10208-013-9150-3. Without Z each row stops on its own, so the result does
     not depend on the other rows. It always runs until convergence, whatever `max_iter` and `tol`
     the estimator has, so that it does not worsen coefficients that are already good.
     """

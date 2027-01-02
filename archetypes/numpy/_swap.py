@@ -15,68 +15,8 @@ closer to x than (f - g)^2 / f. It also holds if y is not the best approximation
 import numpy as np
 from sklearn.utils import gen_batches
 
+from ._active_set import solve_simplex
 from ._pgd import accelerated_steps, iterate
-
-
-def solve_simplex(XAt, gram, S=None):
-    """
-    Exact minimum of ``||X - S @ A||^2`` with the rows of S on the simplex.
-
-    It is an active set method on all the rows at once. Each round solves, for every row, the
-    problem without the sign constraints on its active archetypes, and then drops those that
-    became negative or adds the one that helps the most.
-    """
-    n, k = XAt.shape
-    if k == 1:
-        return np.ones((n, 1))
-    diag = np.arange(k)
-    if S is None:  # closest archetype
-        S = np.zeros((n, k))
-        S[np.arange(n), np.argmax(2 * XAt - np.diag(gram), axis=1)] = 1
-    S = S.copy()
-    active = S > 0
-    scale = np.trace(gram) / k or 1.0
-    ridge = gram + 1e-12 * scale * np.eye(k)  # archetypes may be affinely dependent
-
-    rows = np.arange(n)
-    for _ in range(50 * k):  # a few rounds are enough; this only guards against cycling
-        on, s, xa = active[rows], S[rows], XAt[rows]
-
-        # optimality conditions; inactive coefficients are fixed to zero
-        system = np.zeros((len(rows), k + 1, k + 1))
-        system[:, :k, :k] = ridge * (on[:, :, None] & on[:, None, :])
-        system[:, diag, diag] += np.where(on, 0, scale)
-        system[:, :k, k] = system[:, k, :k] = on * scale
-        target = np.column_stack([xa * on, np.full(len(rows), scale)])
-        z = np.linalg.solve(system, target[:, :, None])[:, :k, 0] * on
-
-        # move towards z until a coefficient reaches zero
-        negative = on & (z <= 1e-14)
-        blocked = negative.any(axis=1)
-        ratio = np.full_like(z, np.inf)
-        np.divide(s, s - z, out=ratio, where=negative & (s > z))
-        step = np.minimum(ratio.min(axis=1), 1)[:, None]
-        z = np.where(blocked[:, None], np.maximum(s + step * (z - s), 0), z)
-        dropped = negative & (ratio <= step)
-        z[dropped] = 0
-        S[rows], active[rows] = z, on & ~dropped
-
-        # where nothing was blocked, add the archetype that helps the most
-        free = np.flatnonzero(~blocked)
-        slope = xa[free] - z[free] @ gram
-        gain = slope - np.sum(z[free] * slope, axis=1, keepdims=True)
-        gain[on[free]] = -np.inf
-        best = gain.argmax(axis=1)
-        helps = gain[np.arange(len(free)), best] > 1e-10 * scale
-        active[rows[free[helps]], best[helps]] = True
-
-        rows = np.concatenate([rows[blocked], rows[free[helps]]])
-        if rows.size == 0:
-            break
-
-    # rounding spoils the sum if the archetypes are almost at the origin, compared with X
-    total = S.sum(axis=1, keepdims=True)
-    return np.divide(S, total, out=S, where=np.abs(total - 1) > 1e-9)
 
 
 def _residuals(S, XAt, gram, sq_norms):
