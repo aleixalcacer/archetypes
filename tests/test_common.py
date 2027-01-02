@@ -180,6 +180,31 @@ def test_init(name, init):
     assert model.archetypes_init_.shape == model.archetypes_.shape
 
 
+@pytest.mark.parametrize("name", ESTIMATORS)
+def test_save_init_is_the_one_of_the_best_run(name, monkeypatch):
+    Estimator, k, data = ESTIMATORS[name]
+    solve = Estimator._solve
+    runs = []
+
+    def spy(self, X, A, B, rng, **kwargs):
+        B_init = [b.copy() for b in as_list(B)]
+        result = solve(self, X, A, B, rng, **kwargs)
+        runs.append((result[2][-1], B_init))
+        return result
+
+    monkeypatch.setattr(Estimator, "_solve", spy)
+    for seed in range(20):
+        runs.clear()
+        model = Estimator(k, n_init=3, save_init=True, random_state=seed).fit(X, **data)
+        best = int(np.argmin([loss for loss, _ in runs]))
+        if best != 2:
+            break
+    assert best != 2  # otherwise the last run is the best one, and the test checks nothing
+
+    for B, expected in zip(as_list(model.B_init_), runs[best][1]):
+        np.testing.assert_array_equal(B, expected)
+
+
 @pytest.mark.parametrize("init", ["uniform", "furthest_sum", "furthest_first", "aa_plus_plus"])
 def test_init_with_sparse_data(init):
     dense, sparse = (
