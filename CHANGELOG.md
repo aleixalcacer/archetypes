@@ -37,6 +37,8 @@ The old names still work, with a `FutureWarning`, and will be removed in 0.16.
   all at once with a pseudoinverse, so it finds better solutions.
 - `nnls` no longer depends on the units of the data: `sum_to_one_weight` is relative to the norm of the samples.
 - The coefficients of `ADA` sum to one also when the archetypoids are almost equal to the mean of the data.
+- `FairAA` stopped far from the minimum with a large `fairness_weight`, as the default one. It now starts from the solution
+  without the penalty, and explains much more variance with the same fairness.
 - `ADA` could leave some coefficients half solved when one of them was positive but almost zero.
 
 ## 0.14.0

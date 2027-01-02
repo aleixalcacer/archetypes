@@ -193,8 +193,12 @@ class FairAA(SamplesAA):
         return self._fit(X, Z=self._scaled_Z(X, Z))
 
     def _solve(self, X, S, C, rng, Z):
-        params = self._solver_params()
-        return S, C, *fit_gram(S, C, *centered_gram(X), Z=Z, **params)
+        params, gram = self._solver_params(), centered_gram(X)
+        # a large penalty only allows tiny steps, and the solver would stop far from the minimum, so
+        # start from the solution without it
+        if Z.any():
+            fit_gram(S, C, *gram, **params)
+        return S, C, *fit_gram(S, C, *gram, Z=Z, **params)
 
     def _rss(self, X, S, C, loss):
         X = X.astype(np.float64)
