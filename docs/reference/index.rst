@@ -26,6 +26,21 @@ This section provides an overview of the main algorithms implemented in the `arc
    NAA
 
 
+Metrics
+-------
+
+Use them to compare models, for example to choose the number of archetypes.
+
+.. currentmodule:: archetypes.metrics
+
+.. autosummary::
+   :toctree: _autosummary/metrics
+   :recursive:
+   :template: function.rst
+
+   normalized_mutual_info
+
+
 Visualization
 -------------
 
