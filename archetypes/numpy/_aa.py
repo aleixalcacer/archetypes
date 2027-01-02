@@ -44,9 +44,10 @@ class AA(SamplesAA):
         initializations. The final results will be the best output of n_init consecutive runs.
     save_init : bool, default=False
         If True, save the initial archetypes in `archetypes_init_` and `arch_coefficients_init_`.
-    method: str, default='pgd'
+    method: str, default='auto'
         The optimization method to use for the archetypes and the coefficients,
-        must be one of the following: 'nnls', 'pgd', 'normalized_pgd', 'active_set'.
+        must be one of the following: 'auto', 'nnls', 'pgd', 'normalized_pgd', 'active_set'.
+        'auto' is 'active_set', or 'pgd' if the data is sparse or `method_params` is given.
         See :ref:`optimization-methods`.
     method_params : dict, default=None
         Additional arguments to pass to the optimization method. See :ref:`optimization-methods`.
@@ -91,11 +92,38 @@ class AA(SamplesAA):
         **SamplesAA._parameter_constraints,
         "method": [
             StrOptions(
-                {"nnls", "pgd", "normalized_pgd", "active_set", "pseudo_pgd"},
+                {"auto", "nnls", "pgd", "normalized_pgd", "active_set", "pseudo_pgd"},
                 deprecated={"pseudo_pgd"},
             )
         ],
     }
+
+    def __init__(
+        self,
+        n_archetypes,
+        *,
+        max_iter=5000,
+        tol=1e-6,
+        init="aa_plus_plus",
+        n_init=3,
+        save_init=False,
+        method="auto",
+        method_params=None,
+        verbose=False,
+        random_state=None,
+    ):
+        super().__init__(
+            n_archetypes,
+            max_iter=max_iter,
+            tol=tol,
+            init=init,
+            n_init=n_init,
+            save_init=save_init,
+            method=method,
+            method_params=method_params,
+            verbose=verbose,
+            random_state=random_state,
+        )
 
     def __sklearn_tags__(self):
         tags = super().__sklearn_tags__()
@@ -113,16 +141,25 @@ class AA(SamplesAA):
         return fit_aa(X, S, C, **self._solver_params())
 
     def _transform(self, X):
-        if self.method == "nnls":
+        method = choose_method(self.method, self.method_params, X)
+        if method == "nnls":
             return nnls(X, self.archetypes_, **self._method_params())
         origin = self.archetypes_.mean(axis=0, dtype=np.float64)
         A = self.archetypes_ - origin
-        solve = solve_simplex if self.method == "active_set" else solve_coefficients
+        solve = solve_simplex if method == "active_set" else solve_coefficients
         return solve(X @ A.T - origin @ A.T, A @ A.T)
+
+
+def choose_method(method, method_params, X):
+    if method != "auto":
+        return method
+    # the active set has no parameters, so they are for pgd
+    return "pgd" if sp.issparse(X) or method_params else "active_set"
 
 
 def fit_aa(X, S, C, *, method, **params):
     """Archetypal analysis from S and C. Returns S, C, the losses and whether they converged."""
+    method = choose_method(method, params["method_params"], X)
     if method in DENSE_METHODS:
         X = X.astype(np.float64)
         X -= X.mean(axis=0)
