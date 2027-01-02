@@ -17,14 +17,22 @@ iterations. They differ in how they improve each matrix. The problem is not conv
 Select the method with `method`, and pass its parameters as a dictionary in `method_params`:
 
 ```python
-AA(n_archetypes=3, method="pgd", method_params={"beta": 0.8})
+AA(n_archetypes=3, method="pgd", method_params={"step_shrinkage": 0.8})
 ```
 
-| Method       | Available in        |
-|--------------|---------------------|
-| `pgd`        | All the models      |
-| `pseudo_pgd` | All the models      |
-| `nnls`       | `AA` and `ADA`      |
+| Method           | Available in   |
+|------------------|----------------|
+| `pgd`            | All the models |
+| `normalized_pgd` | All the models |
+| `nnls`           | `AA` and `ADA` |
+
+In a fitted model:
+
+| Notation | Attribute                      | Shape                       |
+|----------|--------------------------------|-----------------------------|
+| $S$      | `coefficients_` or `S_`        | `(n_samples, n_archetypes)` |
+| $C$      | `arch_coefficients_` or `C_`   | `(n_archetypes, n_samples)` |
+| $A$      | `archetypes_`                  | `(n_archetypes, n_features)` |
 
 In `ADA`, the method is the one of the archetypal analysis that gives the initial archetypoids.
 
@@ -39,18 +47,19 @@ and convergence can be much slower. Consider standardizing them first, for examp
 `method="pgd"`, the default. Each matrix takes a gradient step, and then each of its rows is moved to the closest point
 of the unit simplex {cite:p}`condat2016`. {cite:t}`wang2025` proposed this method for archetypal analysis.
 
-## Pseudo Projected Gradient Descent
+## Normalized Projected Gradient Descent
 
-`method="pseudo_pgd"`. As proposed by {cite:t}`morup_archetypal_2012`, the rows are made feasible after each step by
-setting the negative values to zero and dividing by the sum, instead of by an exact projection.
+`method="normalized_pgd"`. It uses the updates of PCHA {cite:p}`morup_archetypal_2012`: the rows are made feasible after
+each step by setting the negative values to zero and dividing by the sum, instead of by an exact projection, and the
+gradient takes that normalization into account.
 
 Both gradient methods take the same parameters:
 
 | Parameter            | Type  | Default | Description                                                                                             |
 |----------------------|-------|---------|---------------------------------------------------------------------------------------------------------|
 | `step_size`          | float | 1.0     | The initial step size. It is relative to the curvature of the loss, so it does not depend on the units of the data. |
-| `beta`               | float | 0.5     | The factor that reduces the step size when a step does not lower the loss.                              |
-| `max_iter_optimizer` | int   | 10      | The maximum number of step sizes to try in each update.                                                 |
+| `step_shrinkage`     | float | 0.5     | The factor that reduces the step size when a step does not lower the loss.                              |
+| `max_step_reductions` | int   | 10      | The maximum number of step sizes to try in each update.                                                 |
 
 ## Non-Negative Least Squares
 
@@ -59,5 +68,5 @@ least squares problem, with an extra equation that makes it sum to one. It does 
 
 | Parameter            | Type  | Default | Description                                                                      |
 |----------------------|-------|---------|----------------------------------------------------------------------------------|
-| `const`              | float | 100.0   | The weight of the equation that makes the rows sum to one.                       |
-| `max_iter_optimizer` | int   | None    | The maximum number of iterations of each problem, see {func}`scipy.optimize.nnls`. |
+| `sum_to_one_weight`  | float | 100.0   | The weight of the equation that makes the rows sum to one.                       |
+| `max_iter`           | int   | None    | The maximum number of iterations of each problem, see {func}`scipy.optimize.nnls`. |

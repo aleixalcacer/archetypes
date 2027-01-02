@@ -39,7 +39,7 @@ class NAA(BaseAA):
         If True, save the initial archetypes in the attribute `archetypes_init_`,
     method: str, default='pgd'
         The optimization method to use for the archetypes and the coefficients,
-        must be one of the following: 'pgd', 'pseudo_pgd'. See :ref:`optimization-methods`.
+        must be one of the following: 'pgd', 'normalized_pgd'. See :ref:`optimization-methods`.
     method_params : dict, default=None
         Additional arguments to pass to the optimization method. See :ref:`optimization-methods`.
     verbose : bool, default=False
@@ -57,10 +57,12 @@ class NAA(BaseAA):
         The number of archetypes after fitting.
     archetypes_init_ : np.ndarray
         The initial archetypes. It is only available if `save_init=True`.
+    arch_coefficients_init_ : list of np.ndarray
+        The initial `arch_coefficients_`. It is only available if `save_init=True`.
     coefficients_ : list of np.ndarray
-        The similarity degree of each sample to each archetype.
+        The similarity degree of each sample to each archetype. Also available as `S_`.
     arch_coefficients_ : list of np.ndarray
-        The similarity degree of each archetype to each sample.
+        The similarity degree of each archetype to each sample. Also available as `C_`.
     labels_ : list of np.ndarray
         The label of each sample, one array per dimension. It is the index of the closest archetype.
     loss_ : list
@@ -128,17 +130,14 @@ class NAA(BaseAA):
         # the origin does not change the loss, which is more accurate around the mean
         X = X.astype(np.float64)
         X -= X.mean()
-        return S, C, *_fit_modes(X, S, C, method=self.method, **self._solver_params())
+        return S, C, *_fit_modes(X, S, C, **self._solver_params())
 
 
-def _fit_modes(X, S, C, *, method, max_iter, tol, verbose, **params):
+def _fit_modes(X, S, C, *, method, method_params, max_iter, tol, verbose):
     """Update S and C in place, one dimension at a time."""
     modes = range(X.ndim)
     unfolded = [unfold(X, i) for i in modes]
-    steps = [
-        (ProjectedGradientStep(method, **params), ProjectedGradientStep(method, **params))
-        for _ in modes
-    ]
+    steps = [[ProjectedGradientStep(method, **method_params) for _ in ("S", "C")] for _ in modes]
     X_norm = sq_norm(unfolded[0])
 
     def dictionary(i):

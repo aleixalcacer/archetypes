@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Names that change
+
+The old names still work, with a `FutureWarning`, and will be removed in 0.16. The results are the same.
+
+| Where                          | Old                     | New                            |
+|--------------------------------|-------------------------|--------------------------------|
+| `method`                       | `"pseudo_pgd"`          | `"normalized_pgd"`             |
+| `FairAA`                       | `fairness_const`        | `fairness_weight`              |
+| `method_params` of `pgd` and `normalized_pgd` | `beta`   | `step_shrinkage`               |
+| `method_params` of `pgd` and `normalized_pgd` | `max_iter_optimizer` | `max_step_reductions` |
+| `method_params` of `nnls`      | `const`                 | `sum_to_one_weight`            |
+| `method_params` of `nnls`      | `max_iter_optimizer`    | `max_iter`                     |
+| Attributes                     | `A_`                    | `coefficients_` or `S_`        |
+| Attributes                     | `B_`                    | `arch_coefficients_` or `C_`   |
+| Attributes                     | `B_init_`               | `arch_coefficients_init_`      |
+| Attributes                     | `reconstruction_error_` | `rss_`                         |
+
+`S_` and `C_` follow the notation of [the survey](https://doi.org/10.48550/arXiv.2504.12392), where $A$ are the archetypes.
+
+`max_iter`, `tol` and `verbose` in `method_params` no longer replace the ones of the model.
+
 ### Fixed
 
 - `save_init=True` saves the initial archetypes of the best run, instead of the ones of the last run.

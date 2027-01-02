@@ -39,7 +39,7 @@ class ADA(SamplesAA):
         If True, save the initial archetypes in the attribute `archetypes_init_`,
     method: str, default='pgd'
         The optimization method of the archetypal analysis that gives the initial archetypoids,
-        must be one of the following: 'nnls', 'pgd', 'pseudo_pgd'. See :ref:`optimization-methods`.
+        must be one of the following: 'nnls', 'pgd', 'normalized_pgd'. See :ref:`optimization-methods`.
     method_params : dict, default=None
         Additional arguments to pass to the optimization method. See :ref:`optimization-methods`.
     subsample_size : int, default=None
@@ -64,11 +64,13 @@ class ADA(SamplesAA):
     archetypes_init_ : np.ndarray
         The initial archetypes of archetypal analysis. It is only available if `save_init=True`.
         With `subsample_size`, each subsample has its own and these are not used.
+    arch_coefficients_init_ : np.ndarray
+        The initial `arch_coefficients_`. It is only available if `save_init=True`.
     coefficients_ : np.ndarray
-        The similarity degree of each sample to each archetype.
+        The similarity degree of each sample to each archetype. Also available as `S_`.
         It has shape `(n_samples, n_archetypes)`.
     arch_coefficients_ : np.ndarray
-        The similarity degree of each archetype to each sample.
+        The similarity degree of each archetype to each sample. Also available as `C_`.
         It has shape `(n_archetypes, n_samples)`.
     labels_ : np.ndarray
         The label of each sample. It is the index of the closest archetype.
@@ -81,7 +83,9 @@ class ADA(SamplesAA):
 
     _parameter_constraints: dict = {
         **SamplesAA._parameter_constraints,
-        "method": [StrOptions({"nnls", "pgd", "pseudo_pgd"})],
+        "method": [
+            StrOptions({"nnls", "pgd", "normalized_pgd", "pseudo_pgd"}, deprecated={"pseudo_pgd"})
+        ],
         "subsample_size": [Interval(Integral, 1, None, closed="left"), None],
         "n_subsamples": [Interval(Integral, 1, None, closed="left")],
     }
@@ -140,7 +144,7 @@ class ADA(SamplesAA):
         return assign(X_centered, indices)[0], C, losses, converged
 
     def _find(self, X, S, C):
-        S, C, *_ = fit_aa(X, S, C, self.method, **self._solver_params())
+        S, C, *_ = fit_aa(X, S, C, **self._solver_params())
         return swap(X, build(X, S, C), max_iter=self.max_iter, tol=self.tol, verbose=self.verbose)
 
     def _find_in_subsamples(self, X, rng):

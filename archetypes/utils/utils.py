@@ -2,7 +2,7 @@ import numpy as np
 import scipy
 
 
-def nnls(X, A, max_iter_optimizer=None, const=100.0):
+def nnls(X, A, max_iter=None, sum_to_one_weight=100.0):
     """
     Non-negative Least Squares optimization.
     X = S @ A
@@ -19,17 +19,17 @@ def nnls(X, A, max_iter_optimizer=None, const=100.0):
     S: np.ndarray
         The coefficients matrix.
     """
-    # the rows of S sum to one, so the origin does not change the solution. Far from it, `const`
-    # would be too small to enforce that
+    # the rows of S sum to one, so the origin does not change the solution. Far from it,
+    # `sum_to_one_weight` would be too small to enforce that
     origin = A.mean(axis=0, dtype=np.float64)
     X, A = X - origin, A - origin
 
-    X = np.hstack([X, const * np.ones((X.shape[0], 1))])
-    A = np.hstack([A, const * np.ones((A.shape[0], 1))])
+    X = np.hstack([X, sum_to_one_weight * np.ones((X.shape[0], 1))])
+    A = np.hstack([A, sum_to_one_weight * np.ones((A.shape[0], 1))])
 
     S = np.zeros((X.shape[0], A.shape[0]))
     for i in range(X.shape[0]):
-        S[i, :] = scipy.optimize.nnls(A.T, X[i, :], maxiter=max_iter_optimizer)[0]
+        S[i, :] = scipy.optimize.nnls(A.T, X[i, :], maxiter=max_iter)[0]
 
     S = np.maximum(S, 1e-8)
     S = S / np.sum(S, axis=1)[:, None]

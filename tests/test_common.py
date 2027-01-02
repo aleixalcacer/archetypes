@@ -56,9 +56,9 @@ def test_rss_is_the_residual_sum_of_squares(name):
     model = Estimator(k, random_state=0).fit(X, **data)
 
     if name == "NAA":
-        approximation = model.A_[0] @ model.archetypes_ @ model.A_[1].T
+        approximation = model.S_[0] @ model.archetypes_ @ model.S_[1].T
     else:
-        approximation = model.A_ @ model.archetypes_
+        approximation = model.S_ @ model.archetypes_
     np.testing.assert_allclose(model.rss_, np.sum((X - approximation) ** 2))
 
 
@@ -92,7 +92,7 @@ def test_does_not_warn_if_it_converges_in_the_last_iteration():
         ADA(3, max_iter=20, subsample_size=15, n_subsamples=21, random_state=0).fit(X)
 
 
-@pytest.mark.parametrize("method", ["pgd", "pseudo_pgd"])
+@pytest.mark.parametrize("method", ["pgd", "normalized_pgd"])
 @pytest.mark.parametrize("name", GRADIENT)
 def test_loss_never_increases(name, method):
     Estimator, k, data = ESTIMATORS[name]
@@ -102,7 +102,7 @@ def test_loss_never_increases(name, method):
     assert np.all(np.diff(model.loss_) <= 0)
 
 
-@pytest.mark.parametrize("method", ["pgd", "pseudo_pgd"])
+@pytest.mark.parametrize("method", ["pgd", "normalized_pgd"])
 @pytest.mark.parametrize("scale", [2.0**-10, 2.0**10])
 @pytest.mark.parametrize("name", ESTIMATORS)
 def test_does_not_depend_on_units(name, scale, method):
@@ -145,7 +145,7 @@ def test_sparse_data_does_not_depend_on_the_origin():
     sparse = AA(3, random_state=0).fit(csr_matrix(X + 100))
 
     np.testing.assert_allclose(sparse.rss_, dense.rss_, rtol=1e-6)
-    np.testing.assert_allclose(sparse.transform(csr_matrix(X + 100)), sparse.A_, atol=1e-6)
+    np.testing.assert_allclose(sparse.transform(csr_matrix(X + 100)), sparse.S_, atol=1e-6)
 
 
 @pytest.mark.parametrize("max_iter", [1, 300])
@@ -175,7 +175,7 @@ def test_init(name, init):
     Estimator, k, data = ESTIMATORS[name]
     model = Estimator(k, init=init, n_init=2, save_init=True, random_state=0).fit(X, **data)
 
-    for B in as_list(model.B_init_):
+    for B in as_list(model.arch_coefficients_init_):
         assert len(set(B.argmax(axis=1))) == len(B)
     assert model.archetypes_init_.shape == model.archetypes_.shape
 
@@ -201,7 +201,7 @@ def test_save_init_is_the_one_of_the_best_run(name, monkeypatch):
             break
     assert best != 2  # otherwise the last run is the best one, and the test checks nothing
 
-    for B, expected in zip(as_list(model.B_init_), runs[best][1]):
+    for B, expected in zip(as_list(model.arch_coefficients_init_), runs[best][1]):
         np.testing.assert_array_equal(B, expected)
 
 
@@ -216,7 +216,7 @@ def test_init_with_sparse_data(init):
 @pytest.mark.parametrize("init", ["uniform", "furthest_sum", "furthest_first", "aa_plus_plus"])
 def test_init_with_repeated_samples(init):
     model = AA(3, init=init, save_init=True, random_state=0).fit(np.ones((5, 2)))
-    assert len(set(model.B_init_.argmax(axis=1))) == 3
+    assert len(set(model.arch_coefficients_init_.argmax(axis=1))) == 3
     np.testing.assert_allclose(model.archetypes_, 1)
 
 
@@ -298,7 +298,7 @@ def test_transform_is_as_good_as_fit(name):
         fairness = 200 * np.sum((Z.T @ A) ** 2) if name == "FairAA" else 0
         return np.sum((X - A @ D) ** 2) + fairness
 
-    assert loss(model.transform(X, **data)) <= loss(model.A_) * (1 + 1e-4)
+    assert loss(model.transform(X, **data)) <= loss(model.S_) * (1 + 1e-4)
 
 
 def test_linear_kernel_and_no_fairness_are_AA():
@@ -306,7 +306,9 @@ def test_linear_kernel_and_no_fairness_are_AA():
     expected = AA(**params).fit(X).archetypes_
 
     np.testing.assert_allclose(KernelAA(kernel="linear", **params).fit(X).archetypes_, expected)
-    np.testing.assert_allclose(FairAA(fairness_const=0, **params).fit(X, Z=Z).archetypes_, expected)
+    np.testing.assert_allclose(
+        FairAA(fairness_weight=0, **params).fit(X, Z=Z).archetypes_, expected
+    )
 
 
 @pytest.mark.parametrize("kernel", ["linear", "poly", "rbf", "sigmoid"])
@@ -321,8 +323,8 @@ def test_kernel_params_are_used():
 
 
 def test_fairness_reduces_the_dependence_on_Z():
-    fair = [FairAA(3, fairness_const=c, random_state=0).fit(X, Z=Z) for c in (0, 200)]
-    dependence = [np.sum((Z.T @ model.A_) ** 2) for model in fair]
+    fair = [FairAA(3, fairness_weight=c, random_state=0).fit(X, Z=Z) for c in (0, 200)]
+    dependence = [np.sum((Z.T @ model.S_) ** 2) for model in fair]
     assert dependence[1] < dependence[0] / 100
 
 
@@ -334,3 +336,68 @@ def test_fairness_needs_Z():
 def test_NAA_needs_one_number_of_archetypes_per_dimension():
     with pytest.raises(ValueError, match="one value for each"):
         NAA((3, 2)).fit(np.ones((5, 5, 5)))
+
+
+@pytest.mark.parametrize(
+    "method,old,new",
+    [
+        (
+            "pgd",
+            {"max_iter_optimizer": 3, "beta": 0.8},
+            {"max_step_reductions": 3, "step_shrinkage": 0.8},
+        ),
+        (
+            "nnls",
+            {"max_iter_optimizer": 90, "const": 10},
+            {"max_iter": 90, "sum_to_one_weight": 10},
+        ),
+    ],
+)
+def test_old_names_of_method_params(method, old, new):
+    expected = AA(3, method=method, method_params=new, random_state=0).fit(X)
+    model = AA(3, method=method, method_params=old, random_state=0)
+    with pytest.warns(FutureWarning) as record:
+        model.fit(X)
+
+    messages = " ".join(str(r.message) for r in record)
+    assert all(name in messages for name in [*old, *new])
+    np.testing.assert_array_equal(model.coefficients_, expected.coefficients_)
+    np.testing.assert_array_equal(model.transform(X), expected.transform(X))
+
+
+def test_old_name_of_normalized_pgd():
+    expected = AA(3, method="normalized_pgd", random_state=0).fit(X)
+    with pytest.warns(FutureWarning, match="normalized_pgd"):
+        model = AA(3, method="pseudo_pgd", random_state=0).fit(X)
+    np.testing.assert_array_equal(model.coefficients_, expected.coefficients_)
+
+
+def test_old_name_of_fairness_weight():
+    expected = FairAA(3, fairness_weight=5, random_state=0).fit(X, Z=Z)
+    with pytest.warns(FutureWarning, match="fairness_weight"):
+        model = FairAA(3, fairness_const=5, random_state=0).fit(X, Z=Z)
+    np.testing.assert_array_equal(model.coefficients_, expected.coefficients_)
+    np.testing.assert_array_equal(model.transform(X, Z), expected.transform(X, Z))
+
+
+def test_new_names_do_not_warn():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        FairAA(3, method="normalized_pgd", random_state=0).fit(X, Z=Z).transform(X, Z)
+
+
+@pytest.mark.parametrize("name", ["AA", "NAA"])
+def test_aliases_and_old_attributes(name):
+    Estimator, k, data = ESTIMATORS[name]
+    model = Estimator(k, save_init=True, random_state=0).fit(X, **data)
+
+    assert model.S_ is model.coefficients_
+    assert model.C_ is model.arch_coefficients_
+    for old, new in {
+        "A_": "coefficients_",
+        "B_": "arch_coefficients_",
+        "B_init_": "arch_coefficients_init_",
+        "reconstruction_error_": "rss_",
+    }.items():
+        with pytest.warns(FutureWarning, match=new):
+            assert getattr(model, old) is getattr(model, new)

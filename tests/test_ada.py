@@ -61,8 +61,8 @@ def test_loss_never_increases_and_rss_is_right_with_large_values():
     model = ADA(3, random_state=0).fit(X)
 
     assert np.all(np.diff(model.loss_) <= 0)
-    np.testing.assert_allclose(model.rss_, np.sum((X - model.A_ @ model.archetypes_) ** 2))
-    np.testing.assert_array_equal(model.archetypes_, X[model.B_.argmax(axis=1)])
+    np.testing.assert_allclose(model.rss_, np.sum((X - model.S_ @ model.archetypes_) ** 2))
+    np.testing.assert_array_equal(model.archetypes_, X[model.C_.argmax(axis=1)])
 
 
 def test_subsamples():
@@ -73,7 +73,7 @@ def test_subsamples():
     model = ADA(3, subsample_size=50, random_state=0).fit(X)
 
     assert model.coefficients_.shape == (400, 3)
-    np.testing.assert_allclose(model.rss_, np.sum((X - model.A_ @ model.archetypes_) ** 2))
+    np.testing.assert_allclose(model.rss_, np.sum((X - model.S_ @ model.archetypes_) ** 2))
     assert np.all(np.diff(model.loss_) <= 0)
     assert full.rss_ <= model.rss_ * (1 + 1e-6)
     assert model.rss_ < 0.1 * np.sum((X - X.mean(axis=0)) ** 2)
