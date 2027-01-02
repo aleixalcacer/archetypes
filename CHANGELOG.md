@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `save_init=True` saves the initial archetypes of the best run, instead of the ones of the last run.
+
 ## 0.14.0
 
 ### Changes to take into account

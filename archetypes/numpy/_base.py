@@ -172,13 +172,15 @@ class BaseAA(TransformerMixin, BaseEstimator):
         best = None
         for _ in range(self.n_init):
             A, B = self._init_coefficients(X, rng, **data)
-            if self.save_init:
-                self.B_init_ = deepcopy(B)
-                self.archetypes_init_ = self._archetypes(X, B).astype(X.dtype)
+            B_init = deepcopy(B) if self.save_init else None  # the solvers update B in place
 
             result = self._solve(X, A, B, rng, **data)
             if best is None or result[2][-1] < best[2][-1]:
-                best = result
+                best, best_B_init = result, B_init
+
+        if self.save_init:
+            self.B_init_ = best_B_init
+            self.archetypes_init_ = self._archetypes(X, best_B_init).astype(X.dtype)
 
         A, B, self.loss_, converged = best
         self.rss_ = self._rss(X, A, B, self.loss_[-1])
