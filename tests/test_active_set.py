@@ -6,17 +6,18 @@ from sklearn.preprocessing import StandardScaler
 
 from archetypes import AA
 from archetypes.numpy._active_set import closest_mixture, fit_active_set
+from archetypes.numpy._nnls import fit_nnls
 
 IRIS = load_iris().data
 CANCER = StandardScaler().fit_transform(load_breast_cancer().data)
 
 
-def fit_from(X, indices, **params):
+def fit_from(X, indices, fit=fit_active_set, **params):
     """Fit from the given samples as archetypes."""
     X = X - X.mean(axis=0)
     k = len(indices)
     S, C = np.eye(k)[np.zeros(len(X), dtype=int)], np.eye(len(X))[indices]
-    return X, *fit_active_set(X, S, C, **params)
+    return X, *fit(X, S, C, **params)
 
 
 @pytest.mark.parametrize("seed", range(5))
@@ -66,12 +67,21 @@ def test_same_loss_as_the_implementation_of_the_authors(data, indices, expected)
     assert np.all(np.diff(losses[1:]) <= 1e-12 * losses[0])
 
 
-def test_unused_archetypes_are_replaced():
+@pytest.mark.parametrize("data,indices", [(IRIS, [10, 60, 110, 140]), (CANCER, [0, 100, 200, 300])])
+def test_nnls_gives_the_same_as_active_set(data, indices):
+    *_, exact, _ = fit_from(data, indices, max_iter=20, tol=0)
+    *_, losses, _ = fit_from(data, indices, fit_nnls, method_params={}, max_iter=20, tol=0)
+
+    np.testing.assert_allclose(losses, exact, rtol=1e-3)
+
+
+@pytest.mark.parametrize("fit,params", [(fit_active_set, {}), (fit_nnls, {"method_params": {}})])
+def test_unused_archetypes_are_replaced(fit, params):
     # a square whose corners are needed, starting from the same corner four times
     corners = np.array([[0.0, 0], [0, 1], [1, 0], [1, 1]])
     X = np.vstack([corners, np.random.default_rng(0).uniform(size=(30, 2))])
 
-    X, S, C, losses, _ = fit_from(X, [0, 0, 0, 0], max_iter=100, tol=1e-6)
+    X, S, C, losses, _ = fit_from(X, [0, 0, 0, 0], fit, **params, max_iter=100, tol=1e-6)
 
     assert S.any(axis=0).all()
     assert losses[-1] < 1e-10

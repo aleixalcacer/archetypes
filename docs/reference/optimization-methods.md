@@ -28,7 +28,7 @@ the {ref}`initialization <initialization-methods>`.
 | `pgd`            | {cite:t}`wang2025`                                                     | All the models | `AA`        |
 | `normalized_pgd` | {cite:t}`morup_archetypal_2012`                                        | All the models | `AA`        |
 | `active_set`     | {cite:t}`chen_fast_2014`                                               | `AA` and `ADA` | No          |
-| `nnls`           | {cite:t}`cutler_archetypal_1994` and {cite:t}`eugster_spider_2009`     | `AA` and `ADA` | No          |
+| `nnls`           | {cite:t}`cutler_archetypal_1994`                                       | `AA` and `ADA` | No          |
 
 Start with `pgd`, the default. Use `active_set` if you need more precision and the data is dense.
 
@@ -79,37 +79,34 @@ the constraints of the original method ($\delta$) is not available.
 
 It takes the same parameters as `pgd`.
 
-## Active Set
-
-`method="active_set"`, by {cite:t}`chen_fast_2014`. Each iteration solves $S$ exactly, and then each archetype exactly
-with the others fixed:
-
-$$
-\min_{c_k} \left\lVert a_k + \frac{R^\top s_k}{\lVert s_k \rVert^2} - X^\top c_k \right\rVert^2
-$$
-
-where $R = X - S A$ is the residual and $s_k$ the column $k$ of $S$. An archetype is a mixture of a few samples, so the
-problem is solved only on them, the active set, adding and dropping samples until no other one helps.
-
-An archetype that no sample uses would never move, so it is replaced by the sample with the largest residual.
-
-It needs fewer iterations than the gradient methods and is more precise, but each iteration is slower. It has no
-parameters.
-
 ## Non-Negative Least Squares
 
-`method="nnls"`, the original algorithm of {cite:t}`cutler_archetypal_1994` with the update of the archetypes of
-{cite:t}`eugster_spider_2009`. Each iteration has three steps:
+`method="nnls"`, the original algorithm of {cite:t}`cutler_archetypal_1994`, which is the algorithm 1 of
+{cite:t}`alcacer_survey_2025`. Each iteration solves each row of $S$ for the current archetypes, and then each row of $C$
+with $S$ and the other archetypes fixed:
 
-1. Solve $S$ for the archetypes $A$.
-2. Find the best archetypes without constraints, $\tilde A = S^+ X$, where $S^+$ is the pseudoinverse.
-3. Solve $C$ so that $C X$ is as close as possible to $\tilde A$.
+$$
+\min_{s_n} \lVert x_n - A^\top s_n \rVert^2, \qquad
+\min_{c_k} \Big\lVert \tilde X - s_k c_k^\top X \Big\rVert^2
+\quad \text{with} \quad \tilde X = X - \sum_{k' \neq k} s_{k'} c_{k'}^\top X
+$$
 
-Each row of $S$ and $C$ is a non-negative least squares problem, with a penalty that makes it sum to one. The last two
-steps do not give the exact minimum over $C$, so the loss can increase and the result is usually less precise than with
-the other methods.
+The second problem is to find where the archetype should be, $\tilde X^\top s_k / \lVert s_k \rVert^2$, and then the closest
+mixture of samples. Each one is a non-negative least squares problem, with a penalty that makes the coefficients sum to
+one.
+
+An archetype that no sample uses would never move, so it is replaced by the sample with the largest residual.
 
 | Parameter           | Type  | Default | Description                                                                        |
 |---------------------|-------|---------|------------------------------------------------------------------------------------|
 | `sum_to_one_weight` | float | 100.0   | The weight of the penalty, relative to the typical norm of the samples.            |
 | `max_iter`          | int   | None    | The maximum number of iterations of each problem, see {func}`scipy.optimize.nnls`. |
+
+## Active Set
+
+`method="active_set"`, by {cite:t}`chen_fast_2014`. It is the same algorithm as `nnls`, but it solves each problem
+exactly, without the penalty, and takes advantage of the archetypes being mixtures of a few samples: it solves their
+problems only on those samples, the active set, adding and dropping samples until no other one helps.
+
+It needs fewer iterations than the gradient methods and is more precise, but each iteration is slower. It has no
+parameters.
