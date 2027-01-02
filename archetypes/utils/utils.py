@@ -41,6 +41,11 @@ def nnls(X, A, max_iter=None, sum_to_one_weight=100.0):
 
 
 def arch_einsum(param_tensors, tensor):
+    """
+    Multiply each of the first dimensions of the tensor by a matrix.
+
+    With two matrices P and Q, and a matrix X, it is ``P @ X @ Q.T``.
+    """
     n = len(param_tensors)
     diff = tensor.ndim - n
 
@@ -55,6 +60,11 @@ def arch_einsum(param_tensors, tensor):
 
 
 def partial_arch_einsum(param_tensors, tensor, index: []):
+    """
+    Like `arch_einsum`, but the dimensions in `index` do not change, and have no matrix.
+
+    With a matrix P, a matrix X and ``index=[0]``, it is ``X @ P.T``.
+    """
     n = len(param_tensors) + len(index)
     diff = tensor.ndim - n
 

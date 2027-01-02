@@ -9,7 +9,7 @@ def get_closest_n(data, coefficients, n=10, reorder=False):
 
     Parameters
     ----------
-    data : array-like of shape
+    data : array-like
         Input dataset containing all samples.
     coefficients: list of array-like
         List of coefficient matrices where each column represents the contribution of an archetype
@@ -17,12 +17,9 @@ def get_closest_n(data, coefficients, n=10, reorder=False):
         closer to that archetype.
     n : int, tuple, default=10
         Number of the closest samples to return for each archetype.
-        if tuple, it should be of the same length as the number of coefficient matrices.
-        Default is 10 for all archetypes in all dimensions.
-
-    reorder : bool, optional
+        If tuple, it should have one value per coefficient matrix.
+    reorder : bool, default=False
         Whether to reorder the archetypal groups by size.
-        Default is False.
 
     Returns
     -------
@@ -80,9 +77,9 @@ def get_closest_threshold(data, coefficients, threshold=0.9, reorder=False):
         closer to that archetype.
     threshold : float, tuple, default=0.9
         Minimum coefficient value for a sample to be considered close to an archetype.
-    reorder : bool, optional
+        If tuple, it should have one value per coefficient matrix.
+    reorder : bool, default=False
         Whether to reorder the archetypal groups by size.
-        Default is False.
 
     Returns
     -------

@@ -6,6 +6,8 @@ This section is dedicated to those who want to contribute to our project or for 
 
 [Release procedure](releasing.md): This page is for maintainers of the project and explains how to release new versions of the software.
 
+[Changelog](changelog.md): This page lists the changes of each version.
+
 [Code of conduct](code_of_conduct.md): This page provides guidelines on how to interact with others in our community and what behaviors are expected.
 
 Thank you for your interest in contributing to our project!
@@ -16,5 +18,6 @@ Thank you for your interest in contributing to our project!
 
 Contributing <contributing.md>
 Release procedure <releasing.md>
+Changelog <changelog.md>
 Code of conduct <code_of_conduct.md>
 :::

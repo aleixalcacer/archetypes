@@ -12,11 +12,11 @@ def sort_by_coefficients(data, coefficients, reorder=False):
     data: array-like
         The dataset to sort.
     coefficients: list of array-like
-        The coefficients to sort the dataset.
-        archetypal space.
-    order: bool, optional
-        Whether to order the archetypal groups by size.
-        Default is False.
+        The coefficients of each dimension. The elements are grouped by their main archetype, and
+        sorted from the largest to the smallest coefficient in each group.
+    reorder: bool, default=False
+        Whether to sort the archetypal groups by size, the largest first. The columns of the
+        coefficients are then reordered too.
 
     Returns
     -------
@@ -24,6 +24,8 @@ def sort_by_coefficients(data, coefficients, reorder=False):
         The sorted dataset.
     coefficients: list of array-like
         The sorted coefficients.
+    perms: list of array-like
+        The permutations that sort each dimension of the original dataset.
     """
     data = np.asarray(data)
     coefficients = [np.asarray(alpha) for alpha in coefficients]
@@ -63,7 +65,9 @@ def sort_by_labels(data, labels, reorder=False):
     data: array-like
         The dataset to sort.
     labels: list of array-like
-        The labels to sort the dataset.
+        The labels of each dimension, to sort the dataset.
+    reorder: bool, default=False
+        Whether to sort the groups by size, the largest first.
 
     Returns
     -------
@@ -71,6 +75,8 @@ def sort_by_labels(data, labels, reorder=False):
         The sorted dataset.
     labels: list of array-like
         The sorted labels.
+    perms: list of array-like
+        The permutations that sort each dimension of the original dataset.
     """
 
     # encode labels as integers

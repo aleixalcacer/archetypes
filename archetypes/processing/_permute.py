@@ -44,10 +44,10 @@ def shuffle(data, axis=None, generator=None):
     ----------
     data: array-like
         The dataset to shuffle.
-    ndim: list of int or None, default=None
+    axis: int, list of int or None, default=None
         The dimensions to shuffle. If None, all dimensions are shuffled.
-    generator: int, Generator or None, default=None
-        The generator to use for shuffling. If None, the default generator is used.
+    generator: int, Generator, RandomState or None, default=None
+        The generator to use for shuffling. If None, the global one of NumPy is used.
 
     Returns
     -------

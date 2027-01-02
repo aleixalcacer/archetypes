@@ -36,6 +36,7 @@ def iterate(update, loss, *, max_iter, tol, verbose=False):
 
 
 def sq_norm(X):
+    """Squared Frobenius norm of X, dense or sparse."""
     return float(row_norms(X, squared=True).sum())
 
 
@@ -139,6 +140,7 @@ def update_C(step, S, C, StXEt, EAt, gram_dot, E_norm, X_norm, loss, constant=0.
 
 
 def penalty(Z, S):
+    """The fairness penalty ``||Z.T @ S||^2``, or zero without Z."""
     return 0.0 if Z is None else float(np.sum((Z.T @ S) ** 2))
 
 

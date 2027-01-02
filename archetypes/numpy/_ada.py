@@ -81,6 +81,10 @@ class ADA(SamplesAA):
         The loss after each exchange or, with `subsample_size`, after each subsample.
     rss_ : float
         The residual sum of squares of the fitted data.
+    n_iter_ : int
+        The number of elements of `loss_` after the initial one.
+    n_features_in_ : int
+        The number of features of the fitted data.
 
     References
     ----------
@@ -90,6 +94,19 @@ class ADA(SamplesAA):
     .. [2] Vinué, G. and Epifanio, I. (2021). Robust archetypoids for anomaly detection in big
            functional data. Advances in Data Analysis and Classification, 15(2), 437-462.
            https://doi.org/10.1007/s11634-020-00412-9
+
+    Examples
+    --------
+    >>> from sklearn.datasets import load_iris
+    >>> from archetypes import ADA
+    >>> X = load_iris().data
+    >>> model = ADA(n_archetypes=3, random_state=0).fit(X)
+
+    The archetypes are samples of the data. To find which ones:
+
+    >>> samples = model.arch_coefficients_.argmax(axis=1)
+    >>> bool((X[samples] == model.archetypes_).all())
+    True
     """
 
     _parameter_constraints: dict = {
