@@ -2,6 +2,7 @@ from itertools import combinations
 
 import numpy as np
 import pytest
+from archetypes.numpy._projection import active_set_rows
 from sklearn.datasets import load_wine
 
 from archetypes import ADA
@@ -33,18 +34,28 @@ def test_solve_simplex_with_repeated_archetypes():
     np.testing.assert_allclose(np.sum((X - A @ D) ** 2), assign(X, [0, 1, 2])[1], rtol=1e-6)
 
 
-def test_solve_simplex_drops_coefficients_that_are_almost_zero(monkeypatch):
+def test_solve_simplex_drops_coefficients_that_are_almost_zero():
     A = np.array([[0.0, 0], [1, 0], [0, 1]])
     # some of these coefficients are positive, but small enough to be dropped
     X = np.column_stack([np.full(4001, 0.5), np.linspace(-2e-12, 2e-12, 4001)])
-    rounds = []
-    solve = np.linalg.solve
-    monkeypatch.setattr(np.linalg, "solve", lambda *args: rounds.append(1) or solve(*args))
+    S = np.full((4001, 3), 1 / 3)
 
-    S = solve_simplex(X @ A.T, A @ A.T, np.full((4001, 3), 1 / 3))
+    rounds = active_set_rows(X @ A.T, A @ A.T, S, 1.0)
 
     np.testing.assert_allclose(S @ A, X, atol=1e-11)
-    assert len(rounds) < 10
+    assert rounds < 10
+
+
+def test_solve_simplex_does_not_depend_on_the_start():
+    rng = np.random.default_rng(0)
+    X, A = rng.normal(size=(200, 5)), 2 * rng.normal(size=(6, 5))
+    XAt, gram = X @ A.T, A @ A.T
+    expected = solve_simplex(XAt, gram)
+
+    for start in (rng.dirichlet(np.ones(6), 200), np.zeros((200, 6))):
+        before = start.copy()
+        np.testing.assert_allclose(solve_simplex(XAt, gram, start), expected, atol=1e-9)
+        np.testing.assert_array_equal(start, before)
 
 
 @pytest.mark.parametrize("k", [1, 3])

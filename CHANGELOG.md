@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `method="active_set"` is faster in `AA` with many samples, because the coefficients are now computed in Cython. The results
+  are the same up to rounding.
+
 ## 0.15.0
 
 ### New
