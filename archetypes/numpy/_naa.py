@@ -8,8 +8,8 @@ from ._pgd import (
     iterate,
     quadratic_loss,
     sq_norm,
-    update_A,
-    update_B,
+    update_C,
+    update_S,
 )
 
 
@@ -93,19 +93,19 @@ class NAA(BaseAA):
 
     def _init_coefficients(self, X, rng):
         modes = [self._init_one(unfold(X, i), k, rng) for i, k in enumerate(self.n_archetypes)]
-        A, B = zip(*modes)
-        return list(A), list(B)
+        S, C = zip(*modes)
+        return list(S), list(C)
 
-    def _archetypes(self, X, B):
-        return arch_einsum(B, X)
+    def _archetypes(self, X, C):
+        return arch_einsum(C, X)
 
-    def _labels(self, A):
-        return [np.argmax(a, axis=1) for a in A]
+    def _labels(self, S):
+        return [np.argmax(s, axis=1) for s in S]
 
     def _fit(self, X):
-        A = super()._fit(X)
+        S = super()._fit(X)
         self.n_archetypes_ = self.archetypes_.shape
-        return A
+        return S
 
     def inverse_transform(self, coefficients):
         """
@@ -124,15 +124,15 @@ class NAA(BaseAA):
         check_is_fitted(self)
         return arch_einsum(coefficients, self.archetypes_)
 
-    def _solve(self, X, A, B, rng):
+    def _solve(self, X, S, C, rng):
         # the origin does not change the loss, which is more accurate around the mean
         X = X.astype(np.float64)
         X -= X.mean()
-        return A, B, *_fit_modes(X, A, B, method=self.method, **self._solver_params())
+        return S, C, *_fit_modes(X, S, C, method=self.method, **self._solver_params())
 
 
-def _fit_modes(X, A, B, *, method, max_iter, tol, verbose, **params):
-    """Update A and B in place, one dimension at a time."""
+def _fit_modes(X, S, C, *, method, max_iter, tol, verbose, **params):
+    """Update S and C in place, one dimension at a time."""
     modes = range(X.ndim)
     unfolded = [unfold(X, i) for i in modes]
     steps = [
@@ -142,24 +142,24 @@ def _fit_modes(X, A, B, *, method, max_iter, tol, verbose, **params):
     X_norm = sq_norm(unfolded[0])
 
     def dictionary(i):
-        """E such that, along dimension i, X is approximated by A[i] @ B[i] @ E."""
-        E = partial_arch_einsum([b for j, b in enumerate(B) if j != i], X, index=[i])
-        E = partial_arch_einsum([a for j, a in enumerate(A) if j != i], E, index=[i])
+        """E such that, along dimension i, X is approximated by S[i] @ C[i] @ E."""
+        E = partial_arch_einsum([c for j, c in enumerate(C) if j != i], X, index=[i])
+        E = partial_arch_einsum([s for j, s in enumerate(S) if j != i], E, index=[i])
         return unfold(E, i)
 
     def update():
         nonlocal loss
-        for i, (step_A, step_B) in enumerate(steps):
+        for i, (step_S, step_C) in enumerate(steps):
             E = dictionary(i)
-            D = B[i] @ E
-            EDt = E @ D.T
-            loss = update_A(step_A, A[i], unfolded[i] @ D.T, B[i] @ EDt, X_norm, loss)
-            loss, _ = update_B(
-                step_B,
-                A[i],
-                B[i],
-                (A[i].T @ unfolded[i]) @ E.T,
-                EDt,
+            A = C[i] @ E
+            EAt = E @ A.T
+            loss = update_S(step_S, S[i], unfolded[i] @ A.T, C[i] @ EAt, X_norm, loss)
+            loss, _ = update_C(
+                step_C,
+                S[i],
+                C[i],
+                (S[i].T @ unfolded[i]) @ E.T,
+                EAt,
                 lambda V, E=E: E @ (E.T @ V),
                 sq_norm(E),
                 X_norm,
@@ -167,6 +167,6 @@ def _fit_modes(X, A, B, *, method, max_iter, tol, verbose, **params):
             )
         return loss
 
-    D = B[0] @ dictionary(0)
-    loss = quadratic_loss(X_norm, A[0], unfolded[0] @ D.T, A[0].T @ A[0], D @ D.T)
+    A = C[0] @ dictionary(0)
+    loss = quadratic_loss(X_norm, S[0], unfolded[0] @ A.T, S[0].T @ S[0], A @ A.T)
     return iterate(update, loss, max_iter=max_iter, tol=tol, verbose=verbose)

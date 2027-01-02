@@ -125,31 +125,31 @@ class ADA(SamplesAA):
                 f">= n_archetypes={self.n_archetypes}."
             )
 
-    def _solve(self, X, A, B, rng):
+    def _solve(self, X, S, C, rng):
         # coefficients do not change with the origin, and the mean is the most accurate one
         X_centered = X.astype(np.float64)
         X_centered -= X_centered.mean(axis=0)
 
         if self.subsample_size is None or self.subsample_size >= X.shape[0]:
-            indices, losses, converged = self._find(X_centered, A, B)
+            indices, losses, converged = self._find(X_centered, S, C)
         else:
             indices, losses, converged = self._find_in_subsamples(X_centered, rng)
 
-        B = np.zeros_like(B)
-        B[np.arange(len(indices)), indices] = 1
-        return assign(X_centered, indices)[0], B, losses, converged
+        C = np.zeros_like(C)
+        C[np.arange(len(indices)), indices] = 1
+        return assign(X_centered, indices)[0], C, losses, converged
 
-    def _find(self, X, A, B):
-        A, B, *_ = fit_aa(X, A, B, self.method, **self._solver_params())
-        return swap(X, build(X, A, B), max_iter=self.max_iter, tol=self.tol, verbose=self.verbose)
+    def _find(self, X, S, C):
+        S, C, *_ = fit_aa(X, S, C, self.method, **self._solver_params())
+        return swap(X, build(X, S, C), max_iter=self.max_iter, tol=self.tol, verbose=self.verbose)
 
     def _find_in_subsamples(self, X, rng):
         indices, losses, all_converged = np.array([], dtype=int), [np.inf], True
         for _ in range(self.n_subsamples):
             sample = rng.choice(X.shape[0], self.subsample_size, replace=False)
             sample = np.union1d(sample, indices)
-            A, B = self._init_one(X[sample], self.n_archetypes, rng)
-            found, _, converged = self._find(X[sample], A, B)
+            S, C = self._init_one(X[sample], self.n_archetypes, rng)
+            found, _, converged = self._find(X[sample], S, C)
             all_converged &= converged
 
             loss = assign(X, sample[found])[1]
@@ -160,5 +160,5 @@ class ADA(SamplesAA):
 
     def _transform(self, X):
         origin = self.archetypes_.mean(axis=0, dtype=np.float64)
-        X, D = X - origin, self.archetypes_ - origin
-        return solve_simplex(X @ D.T, D @ D.T)
+        X, A = X - origin, self.archetypes_ - origin
+        return solve_simplex(X @ A.T, A @ A.T)

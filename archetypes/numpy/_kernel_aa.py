@@ -134,9 +134,9 @@ class KernelAA(SamplesAA):
         K += mean.mean() - mean - mean[:, None]
         return super()._fit(X, K=K)
 
-    def _solve(self, X, A, B, rng, K):
+    def _solve(self, X, S, C, rng, K):
         params = self._solver_params()
-        return A, B, *fit_gram(A, B, K.__matmul__, np.trace(K), method=self.method, **params)
+        return S, C, *fit_gram(S, C, K.__matmul__, np.trace(K), method=self.method, **params)
 
     def _transform(self, X):
         return solve_coefficients(*self._inner_products(X))
@@ -145,11 +145,11 @@ class KernelAA(SamplesAA):
         """Inner products, in the feature space, of the archetypes with X and with themselves."""
         # the archetypes are mixtures of a few samples, so the kernel of the others is not needed
         used = np.flatnonzero(self.B_.any(axis=0))
-        B, X_used = self.B_[:, used].astype(np.float64), self.X_[used]
-        return self._kernel(X, X_used) @ B.T, B @ self._kernel(X_used) @ B.T
+        C, X_used = self.B_[:, used].astype(np.float64), self.X_[used]
+        return self._kernel(X, X_used) @ C.T, C @ self._kernel(X_used) @ C.T
 
-    def _score(self, X, A):
-        XDt, gram = self._inner_products(X)
+    def _score(self, X, S):
+        XAt, gram = self._inner_products(X)
         K = self._kernel(X)
-        residual = np.trace(K) - 2 * np.sum(A * XDt) + np.sum((A @ gram) * A)
+        residual = np.trace(K) - 2 * np.sum(S * XAt) + np.sum((S @ gram) * S)
         return explained_variance(residual, np.trace(K) - K.mean() * len(K))

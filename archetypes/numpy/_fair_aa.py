@@ -23,7 +23,7 @@ class FairAA(SamplesAA):
     n_archetypes: int
         The number of archetypes to compute.
     fairness_const: float, default=200.0
-        Weight of the fairness penalty, `fairness_const * ||Z.T @ A||^2`.
+        Weight of the fairness penalty, `fairness_const * ||Z.T @ S||^2`.
     max_iter : int, default=5000
         Maximum number of iterations of the archetype analysis algorithm
         for a single run.
@@ -108,7 +108,7 @@ class FairAA(SamplesAA):
         self.fairness_const = fairness_const
 
     def _scaled_Z(self, X, Z):
-        """Z such that the penalty is ``||Z.T @ A||^2``."""
+        """Z such that the penalty is ``||Z.T @ S||^2``."""
         if Z is None:
             raise ValueError("FairAA needs the sensitive features Z.")
         Z = check_array(Z, dtype=np.float64, input_name="Z")
@@ -154,20 +154,20 @@ class FairAA(SamplesAA):
 
         Returns
         -------
-        A : ndarray of shape (n_samples, n_archetypes)
+        S : ndarray of shape (n_samples, n_archetypes)
             The convex combination of archetypes that approximates each sample.
         """
         X = self._validate_data(X)
         self._check_params_vs_data(X)
         return self._fit(X, Z=self._scaled_Z(X, Z))
 
-    def _solve(self, X, A, B, rng, Z):
+    def _solve(self, X, S, C, rng, Z):
         params = self._solver_params()
-        return A, B, *fit_gram(A, B, *centered_gram(X), method=self.method, Z=Z, **params)
+        return S, C, *fit_gram(S, C, *centered_gram(X), method=self.method, Z=Z, **params)
 
-    def _rss(self, X, A, B, loss):
+    def _rss(self, X, S, C, loss):
         X = X.astype(np.float64)
-        return squared_norm(X - A @ (B @ X))
+        return squared_norm(X - S @ (C @ X))
 
     def transform(self, X, Z):
         """
@@ -185,7 +185,7 @@ class FairAA(SamplesAA):
 
         Returns
         -------
-        A : ndarray of shape (n_samples, n_archetypes)
+        S : ndarray of shape (n_samples, n_archetypes)
             The convex combination of archetypes that approximates each sample.
         """
         check_is_fitted(self)
@@ -194,8 +194,8 @@ class FairAA(SamplesAA):
 
     def _transform(self, X, Z):
         origin = self.archetypes_.mean(axis=0, dtype=np.float64)
-        D = self.archetypes_ - origin
-        return solve_coefficients(X @ D.T - origin @ D.T, D @ D.T, self._scaled_Z(X, Z))
+        A = self.archetypes_ - origin
+        return solve_coefficients(X @ A.T - origin @ A.T, A @ A.T, self._scaled_Z(X, Z))
 
     def score(self, X, y=None, Z=None):
         """
