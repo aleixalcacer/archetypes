@@ -83,21 +83,21 @@ class AA(SamplesAA):
             self, X, dtype=[np.float64, np.float32], order="C", accept_sparse="csr", reset=reset
         )
 
-    def _solve(self, X, A, B, rng):
-        return fit_aa(X, A, B, self.method, **self._solver_params())
+    def _solve(self, X, S, C, rng):
+        return fit_aa(X, S, C, self.method, **self._solver_params())
 
     def _transform(self, X):
         if self.method == "nnls":
             return nnls(X, self.archetypes_, **(self.method_params or {}))
         origin = self.archetypes_.mean(axis=0, dtype=np.float64)
-        D = self.archetypes_ - origin
-        return solve_coefficients(X @ D.T - origin @ D.T, D @ D.T)
+        A = self.archetypes_ - origin
+        return solve_coefficients(X @ A.T - origin @ A.T, A @ A.T)
 
 
-def fit_aa(X, A, B, method, **params):
-    """Archetypal analysis from A and B. Returns A, B, the losses and whether they converged."""
+def fit_aa(X, S, C, method, **params):
+    """Archetypal analysis from S and C. Returns S, C, the losses and whether they converged."""
     if method == "nnls":
         X = X.astype(np.float64)
-        return fit_nnls(X - X.mean(axis=0), A, B, **params)
+        return fit_nnls(X - X.mean(axis=0), S, C, **params)
 
-    return A, B, *fit_gram(A, B, *centered_gram(X), method=method, **params)
+    return S, C, *fit_gram(S, C, *centered_gram(X), method=method, **params)

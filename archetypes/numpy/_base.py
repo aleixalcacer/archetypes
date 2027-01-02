@@ -75,8 +75,8 @@ class BaseAA(TransformerMixin, BaseEstimator):
         self.verbose = verbose
         self.random_state = random_state
 
-    def _solve(self, X, A, B, rng, **data):
-        """Optimise from A and B. Returns A, B, the losses and whether they converged."""
+    def _solve(self, X, S, C, rng, **data):
+        """Optimise from S and C. Returns S, C, the losses and whether they converged."""
         raise NotImplementedError
 
     def _validate_data(self, X, reset=True):
@@ -93,27 +93,27 @@ class BaseAA(TransformerMixin, BaseEstimator):
         return INITS[self.init](X, n_archetypes, random_state=rng)
 
     def _init_one(self, X, n_archetypes, rng, **data):
-        """Initial A and B for the rows of X."""
+        """Initial S and C for the rows of X."""
         n_samples = X.shape[0]
         if n_archetypes == 1:  # the mean is the solution
             return np.ones((n_samples, 1)), np.full((1, n_samples), 1 / n_samples)
 
-        B = np.zeros((n_archetypes, n_samples))
-        B[np.arange(n_archetypes), self._init_archetypes(X, n_archetypes, rng, **data)] = 1
-        A = np.zeros((n_samples, n_archetypes))
-        A[np.arange(n_samples), rng.choice(n_archetypes, n_samples, replace=True)] = 1
-        return A, B
+        C = np.zeros((n_archetypes, n_samples))
+        C[np.arange(n_archetypes), self._init_archetypes(X, n_archetypes, rng, **data)] = 1
+        S = np.zeros((n_samples, n_archetypes))
+        S[np.arange(n_samples), rng.choice(n_archetypes, n_samples, replace=True)] = 1
+        return S, C
 
     def _init_coefficients(self, X, rng, **data):
         return self._init_one(X, self.n_archetypes, rng, **data)
 
-    def _archetypes(self, X, B):
-        return B @ X
+    def _archetypes(self, X, C):
+        return C @ X
 
-    def _labels(self, A):
-        return np.argmax(A, axis=1)
+    def _labels(self, S):
+        return np.argmax(S, axis=1)
 
-    def _rss(self, X, A, B, loss):
+    def _rss(self, X, S, C, loss):
         """Residual sum of squares, for estimators whose loss has other terms."""
         return max(loss, 0.0)  # rounding can make a perfect fit slightly negative
 
@@ -158,7 +158,7 @@ class BaseAA(TransformerMixin, BaseEstimator):
 
         Returns
         -------
-        A : ndarray of shape (n_samples, n_archetypes)
+        S : ndarray of shape (n_samples, n_archetypes)
             The convex combination of archetypes that approximates each sample.
         """
         X = self._validate_data(X)
@@ -171,22 +171,22 @@ class BaseAA(TransformerMixin, BaseEstimator):
 
         best = None
         for _ in range(self.n_init):
-            A, B = self._init_coefficients(X, rng, **data)
-            B_init = deepcopy(B) if self.save_init else None  # the solvers update B in place
+            S, C = self._init_coefficients(X, rng, **data)
+            C_init = deepcopy(C) if self.save_init else None  # the solvers update C in place
 
-            result = self._solve(X, A, B, rng, **data)
+            result = self._solve(X, S, C, rng, **data)
             if best is None or result[2][-1] < best[2][-1]:
-                best, best_B_init = result, B_init
+                best, best_C_init = result, C_init
 
         if self.save_init:
-            self.B_init_ = best_B_init
-            self.archetypes_init_ = self._archetypes(X, best_B_init).astype(X.dtype)
+            self.B_init_ = best_C_init
+            self.archetypes_init_ = self._archetypes(X, best_C_init).astype(X.dtype)
 
-        A, B, self.loss_, converged = best
-        self.rss_ = self._rss(X, A, B, self.loss_[-1])
+        S, C, self.loss_, converged = best
+        self.rss_ = self._rss(X, S, C, self.loss_[-1])
         # everything is computed in float64
-        self.A_, self.B_ = as_type(A, X.dtype), as_type(B, X.dtype)
-        self.archetypes_ = self._archetypes(X, B).astype(X.dtype)
+        self.A_, self.B_ = as_type(S, X.dtype), as_type(C, X.dtype)
+        self.archetypes_ = self._archetypes(X, C).astype(X.dtype)
         self.n_iter_ = len(self.loss_) - 1
         if not converged:
             warnings.warn(
@@ -229,7 +229,7 @@ class SamplesAA(ClassNamePrefixFeaturesOutMixin, BaseAA):
 
         Returns
         -------
-        A : ndarray of shape (n_samples, n_archetypes)
+        S : ndarray of shape (n_samples, n_archetypes)
             The convex combination of archetypes that approximates each sample.
         """
         check_is_fitted(self)
@@ -274,14 +274,14 @@ class SamplesAA(ClassNamePrefixFeaturesOutMixin, BaseAA):
         X = self._validate_data(X, reset=False)
         return self._score(X, self._transform(X))
 
-    def _score(self, X, A):
-        D = self.archetypes_.astype(np.float64)
+    def _score(self, X, S):
+        A = self.archetypes_.astype(np.float64)
         # by batches, because the residual of sparse data is dense
         mean = np.asarray(X.mean(axis=0, dtype=np.float64)).ravel()
         residual = total = 0.0
         for batch in gen_batches(X.shape[0], 1000):
             rows = X[batch].toarray() if sp.issparse(X) else X[batch]
-            residual += np.sum((rows - A[batch] @ D) ** 2)
+            residual += np.sum((rows - S[batch] @ A) ** 2)
             total += np.sum((rows - mean) ** 2)
         return explained_variance(residual, total)
 

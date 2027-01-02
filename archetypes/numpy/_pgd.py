@@ -1,6 +1,6 @@
 """Projected gradient solvers shared by the estimators.
 
-They minimise ``||X - A @ B @ E||^2`` with the rows of A and B on the simplex. E is X itself in
+They minimise ``||X - S @ C @ E||^2`` with the rows of S and C on the simplex. E is X itself in
 AA, X in the feature space in KernelAA and X seen through the other modes in NAA. The solvers
 only need inner products, so each estimator computes them in the cheapest order for its data.
 """
@@ -37,7 +37,7 @@ def centered_gram(X):
     """
     Function that multiplies X @ X.T by a matrix, and the squared norm of X, for centered X.
 
-    The rows of A and B sum to one, so the origin does not change the loss. Far from it, the loss
+    The rows of S and C sum to one, so the origin does not change the loss. Far from it, the loss
     is a small difference of large numbers and would be lost to rounding, hence also the float64.
     """
     X = X.astype(np.float64)
@@ -95,72 +95,72 @@ class ProjectedGradientStep:
         return loss, None
 
 
-def quadratic_loss(X_norm, L, R, AtA, gram):
-    """||X - A @ D||^2, where gram = D @ D.T and sum(L * R) is the inner product of X and A @ D."""
-    return float(X_norm - 2 * np.vdot(L, R) + np.vdot(AtA, gram))
+def quadratic_loss(X_norm, L, R, StS, gram):
+    """||X - S @ A||^2, where gram = A @ A.T and sum(L * R) is the inner product of X and S @ A."""
+    return float(X_norm - 2 * np.vdot(L, R) + np.vdot(StS, gram))
 
 
-def update_A(step, A, XDt, gram, X_norm, loss, Z=None):
-    """Update A in ``||X - A @ D||^2 + ||Z.T @ A||^2``, where gram = D @ D.T."""
-    grad = A @ gram - XDt
+def update_S(step, S, XAt, gram, X_norm, loss, Z=None):
+    """Update S in ``||X - S @ A||^2 + ||Z.T @ S||^2``, where gram = A @ A.T."""
+    grad = S @ gram - XAt
     curvature = np.linalg.norm(gram, 2)
     if Z is not None:
-        grad += Z @ (Z.T @ A)
+        grad += Z @ (Z.T @ S)
         curvature += np.linalg.norm(Z.T @ Z, 2)
 
-    def evaluate(A):
-        return quadratic_loss(X_norm, A, XDt, A.T @ A, gram) + penalty(Z, A), None
+    def evaluate(S):
+        return quadratic_loss(X_norm, S, XAt, S.T @ S, gram) + penalty(Z, S), None
 
-    return step(A, grad, curvature, evaluate, loss)[0]
+    return step(S, grad, curvature, evaluate, loss)[0]
 
 
-def update_B(step, A, B, AtXEt, EDt, gram_dot, E_norm, X_norm, loss, constant=0.0):
+def update_C(step, S, C, StXEt, EAt, gram_dot, E_norm, X_norm, loss, constant=0.0):
     """
-    Update B in ``||X - A @ B @ E||^2 + constant``, where gram_dot(V) = E @ (E.T @ V).
+    Update C in ``||X - S @ C @ E||^2 + constant``, where gram_dot(V) = E @ (E.T @ V).
 
-    Returns the loss and E @ D.T for the new D = B @ E.
+    Returns the loss and E @ A.T for the new A = C @ E.
     """
-    AtA = A.T @ A
-    grad = AtA @ EDt.T - AtXEt
+    StS = S.T @ S
+    grad = StS @ EAt.T - StXEt
 
-    def evaluate(B):
-        EDt = gram_dot(B.T)
-        return quadratic_loss(X_norm, AtXEt, B, AtA, B @ EDt) + constant, EDt
+    def evaluate(C):
+        EAt = gram_dot(C.T)
+        return quadratic_loss(X_norm, StXEt, C, StS, C @ EAt) + constant, EAt
 
-    loss, EDt_new = step(B, grad, np.linalg.norm(AtA, 2) * E_norm, evaluate, loss)
-    return loss, EDt if EDt_new is None else EDt_new
-
-
-def penalty(Z, A):
-    return 0.0 if Z is None else float(np.sum((Z.T @ A) ** 2))
+    loss, EAt_new = step(C, grad, np.linalg.norm(StS, 2) * E_norm, evaluate, loss)
+    return loss, EAt if EAt_new is None else EAt_new
 
 
-def fit_gram(A, B, gram_dot, X_norm, *, method, max_iter, tol, verbose=False, Z=None, **params):
+def penalty(Z, S):
+    return 0.0 if Z is None else float(np.sum((Z.T @ S) ** 2))
+
+
+def fit_gram(S, C, gram_dot, X_norm, *, method, max_iter, tol, verbose=False, Z=None, **params):
     """
-    Minimise ``||X - A @ B @ X||^2 + ||Z.T @ A||^2``, updating A and B in place.
+    Minimise ``||X - S @ C @ X||^2 + ||Z.T @ S||^2``, updating S and C in place.
 
     X is only used through gram_dot(V) = X @ X.T @ V and its squared norm. Returns the losses and
     whether they converged.
     """
-    step_A = ProjectedGradientStep(method, **params)
-    step_B = ProjectedGradientStep(method, **params)
-    XDt = gram_dot(B.T)
-    loss = quadratic_loss(X_norm, A, XDt, A.T @ A, B @ XDt) + penalty(Z, A)
+    step_S = ProjectedGradientStep(method, **params)
+    step_C = ProjectedGradientStep(method, **params)
+    XAt = gram_dot(C.T)
+    loss = quadratic_loss(X_norm, S, XAt, S.T @ S, C @ XAt) + penalty(Z, S)
 
     def update():
-        nonlocal XDt, loss
-        loss = update_A(step_A, A, XDt, B @ XDt, X_norm, loss, Z)
-        loss, XDt = update_B(
-            step_B, A, B, gram_dot(A).T, XDt, gram_dot, X_norm, X_norm, loss, penalty(Z, A)
+        nonlocal XAt, loss
+        loss = update_S(step_S, S, XAt, C @ XAt, X_norm, loss, Z)
+        loss, XAt = update_C(
+            step_C, S, C, gram_dot(S).T, XAt, gram_dot, X_norm, X_norm, loss, penalty(Z, S)
         )
         return loss
 
     losses, converged = iterate(update, loss, max_iter=max_iter, tol=tol, verbose=verbose)
 
-    # solve A for the final archetypes, so that fit_transform and transform agree
-    gram = B @ XDt
-    A[:] = solve_coefficients(XDt, gram, Z)
-    losses[-1] = quadratic_loss(X_norm, A, XDt, A.T @ A, gram) + penalty(Z, A)
+    # solve S for the final archetypes, so that fit_transform and transform agree
+    gram = C @ XAt
+    S[:] = solve_coefficients(XAt, gram, Z)
+    losses[-1] = quadratic_loss(X_norm, S, XAt, S.T @ S, gram) + penalty(Z, S)
     return losses, converged
 
 
@@ -171,23 +171,23 @@ def simplex_curvature(gram):
     return np.linalg.norm(centered, 2) or 1.0
 
 
-def accelerated_steps(A, XDt, gram, n_steps):
-    """A few steps towards the minimum of ``||X - A @ D||^2``, without checking convergence."""
+def accelerated_steps(S, XAt, gram, n_steps):
+    """A few steps towards the minimum of ``||X - S @ A||^2``, without checking convergence."""
     curvature = simplex_curvature(gram)
-    V = A
+    V = S
     t = 1.0
     for _ in range(n_steps):
-        A_new = V - (V @ gram - XDt) / curvature
-        unit_simplex_proj(A_new)
+        S_new = V - (V @ gram - XAt) / curvature
+        unit_simplex_proj(S_new)
         t_new = (1 + np.sqrt(1 + 4 * t**2)) / 2
-        V = A_new + (t - 1) / t_new * (A_new - A)
-        A, t = A_new, t_new
-    return A
+        V = S_new + (t - 1) / t_new * (S_new - S)
+        S, t = S_new, t_new
+    return S
 
 
-def solve_coefficients(XDt, gram, Z=None):
+def solve_coefficients(XAt, gram, Z=None):
     """
-    Minimise ``||X - A @ D||^2 + ||Z.T @ A||^2`` over A, given X @ D.T and gram = D @ D.T.
+    Minimise ``||X - S @ A||^2 + ||Z.T @ S||^2`` over S, given X @ A.T and gram = A @ A.T.
 
     It is accelerated projected gradient. Without Z each row stops on its own, so the result does
     not depend on the other rows. It always runs until convergence, whatever `max_iter` and `tol`
@@ -195,38 +195,38 @@ def solve_coefficients(XDt, gram, Z=None):
     """
     # Move the origin to the mean of the archetypes, which does not change the solution: fit and
     # transform then start from the same point, and nothing is lost if X is far from the origin
-    XDt = XDt - XDt.mean(axis=1, keepdims=True) - gram.mean(axis=0) + gram.mean()
+    XAt = XAt - XAt.mean(axis=1, keepdims=True) - gram.mean(axis=0) + gram.mean()
     gram = gram - gram.mean(axis=0) - gram.mean(axis=1, keepdims=True) + gram.mean()
 
     # unconstrained least squares solution, projected onto the simplex
-    A = np.ascontiguousarray(XDt @ np.linalg.pinv(gram, hermitian=True))
-    unit_simplex_proj(A)
+    S = np.ascontiguousarray(XAt @ np.linalg.pinv(gram, hermitian=True))
+    unit_simplex_proj(S)
 
     curvature, tol = np.linalg.norm(gram, 2), 1e-8
     if Z is not None:  # a large penalty makes it slow, and more precision barely lowers the loss
         curvature, tol = curvature + np.linalg.norm(Z.T @ Z, 2), 1e-6
     curvature = curvature or 1.0
 
-    V = A.copy()
-    t = np.ones((A.shape[0], 1))
-    active = np.arange(A.shape[0])
+    V = S.copy()
+    t = np.ones((S.shape[0], 1))
+    active = np.arange(S.shape[0])
     for _ in range(10_000):  # far more than usual; only very ill-conditioned problems need them
         V_active = V[active]
-        grad = V_active @ gram - XDt[active]
+        grad = V_active @ gram - XAt[active]
         if Z is not None:
             grad += Z @ (Z.T @ V_active)
-        A_new = V_active - grad / curvature
-        unit_simplex_proj(A_new)
-        change = A_new - A[active]
+        S_new = V_active - grad / curvature
+        unit_simplex_proj(S_new)
+        change = S_new - S[active]
 
         # restart the momentum where it points uphill
-        uphill = np.sum((V_active - A_new) * change, axis=1, keepdims=True)
+        uphill = np.sum((V_active - S_new) * change, axis=1, keepdims=True)
         if Z is not None:
             uphill[:] = uphill.sum()
         t_old = np.where(uphill > 0, 1, t[active])
         t_new = (1 + np.sqrt(1 + 4 * t_old**2)) / 2
-        V[active] = A_new + (t_old - 1) / t_new * change
-        A[active], t[active] = A_new, t_new
+        V[active] = S_new + (t_old - 1) / t_new * change
+        S[active], t[active] = S_new, t_new
 
         moving = np.abs(change).max(axis=1) > tol
         if Z is not None:  # the penalty ties all the rows
@@ -235,4 +235,4 @@ def solve_coefficients(XDt, gram, Z=None):
         if active.size == 0:
             break
 
-    return A
+    return S

@@ -52,19 +52,19 @@ def make_archetypal_dataset(archetypes, shape, alpha=1.0, noise=0.0, generator=N
 
     new_labels = [np.zeros(size, dtype=int) for size in shape]
 
-    A = [np.zeros((s_i, a_i)) for s_i, a_i in zip(shape, n_archetypes)]
+    S = [np.zeros((s_i, a_i)) for s_i, a_i in zip(shape, n_archetypes)]
 
-    for A_i, labels_i, n_archetypes_i, new_labels_i in zip(A, labels, n_archetypes, new_labels):
+    for S_i, labels_i, n_archetypes_i, new_labels_i in zip(S, labels, n_archetypes, new_labels):
         for k in range(n_archetypes_i):
             idx = np.where(labels_i == k)[0]
             alpha_i = [alpha] * n_archetypes_i
             alpha_i[k] = 1.0
-            A_i[idx, :] = generator.dirichlet(alpha_i, size=len(idx))
+            S_i[idx, :] = generator.dirichlet(alpha_i, size=len(idx))
             # Reassign labels to the argmax of the archetypes
-            new_labels_i[idx] = A_i[idx].argmax(axis=1)
+            new_labels_i[idx] = S_i[idx].argmax(axis=1)
 
     # Generate the dataset
-    X = partial_arch_einsum(A, archetypes, index=[])
+    X = partial_arch_einsum(S, archetypes, index=[])
 
     # Add noise
     X += generator.normal(0, noise, size=X.shape)

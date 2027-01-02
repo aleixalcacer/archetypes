@@ -5,11 +5,12 @@
 Archetypal analysis approximates the data $X$ by mixtures of archetypes, which are in turn mixtures of the samples:
 
 $$
-\min_{A, B} \lVert X - A B X \rVert^2
+\min_{S, C} \lVert X - S C X \rVert^2
 $$
 
-where the rows of $A$ and $B$ are non-negative and sum to one. All the methods alternate between improving $A$ with $B$
-fixed and improving $B$ with $A$ fixed, until the relative change of the loss is below `tol` or after `max_iter`
+where the rows of $S$ and $C$ are non-negative and sum to one, and $A = C X$ are the archetypes. This is the notation of
+{cite:t}`alcacer_survey_2025`. All the methods alternate between improving $S$ with $C$ fixed and improving $C$ with $S$
+fixed, until the relative change of the loss is below `tol` or after `max_iter`
 iterations. They differ in how they improve each matrix. The problem is not convex, so the result can depend on the
 {ref}`initialization <initialization-methods>`.
 

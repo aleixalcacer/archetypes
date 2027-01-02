@@ -59,9 +59,9 @@ def aa_plus_plus_kernel(K, k, random_state):
     """AA++ in the feature space, given the kernel matrix K."""
 
     def sq_distances(ind):
-        XDt, gram = K[:, ind], K[np.ix_(ind, ind)]
-        A = solve_coefficients(XDt, gram)
-        return np.maximum(np.diag(K) - np.sum(A * (2 * XDt - A @ gram), axis=1), 0)
+        XAt, gram = K[:, ind], K[np.ix_(ind, ind)]
+        S = solve_coefficients(XAt, gram)
+        return np.maximum(np.diag(K) - np.sum(S * (2 * XAt - S @ gram), axis=1), 0)
 
     return _aa_plus_plus(K.shape[0], k, sq_distances, random_state)
 
@@ -91,14 +91,14 @@ def _argmax_new(score, ind):
     return score.argmax()
 
 
-def _sq_distances_to_hull(X, D):
-    """Squared distance from each sample to the closest mixture of the rows of D."""
-    D = D.toarray() if sp.issparse(D) else D
-    origin = D.mean(axis=0, dtype=np.float64)
-    D = D - origin
-    XDt, gram = X @ D.T - origin @ D.T, D @ D.T
-    A = solve_coefficients(XDt, gram)
+def _sq_distances_to_hull(X, A):
+    """Squared distance from each sample to the closest mixture of the rows of A."""
+    A = A.toarray() if sp.issparse(A) else A
+    origin = A.mean(axis=0, dtype=np.float64)
+    A = A - origin
+    XAt, gram = X @ A.T - origin @ A.T, A @ A.T
+    S = solve_coefficients(XAt, gram)
     if sp.issparse(X):
         sq_norms = np.asarray(X.power(2).sum(axis=1)).ravel() - 2 * (X @ origin) + origin @ origin
-        return np.maximum(sq_norms - np.sum(A * (2 * XDt - A @ gram), axis=1), 0)
-    return np.sum((X - origin - A @ D) ** 2, axis=1)
+        return np.maximum(sq_norms - np.sum(S * (2 * XAt - S @ gram), axis=1), 0)
+    return np.sum((X - origin - S @ A) ** 2, axis=1)

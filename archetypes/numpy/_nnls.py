@@ -5,21 +5,21 @@ from ..utils import nnls
 from ._pgd import iterate
 
 
-def fit_nnls(X, A, B, *, max_iter, tol, verbose, **params):
-    """Alternate the NNLS solutions for A and B. Returns A, B, the losses and whether they converged."""
-    archetypes = B @ X
+def fit_nnls(X, S, C, *, max_iter, tol, verbose, **params):
+    """Alternate the NNLS solutions for S and C. Returns S, C, the losses and whether they converged."""
+    A = C @ X
 
     def update():
-        nonlocal A, B, archetypes
-        A = nnls(X, archetypes, **params)
-        B = nnls(np.linalg.pinv(A) @ X, X, **params)
-        archetypes = B @ X
-        return squared_norm(X - A @ archetypes)
+        nonlocal S, C, A
+        S = nnls(X, A, **params)
+        C = nnls(np.linalg.pinv(S) @ X, X, **params)
+        A = C @ X
+        return squared_norm(X - S @ A)
 
-    loss = squared_norm(X - A @ archetypes)
+    loss = squared_norm(X - S @ A)
     losses, converged = iterate(update, loss, max_iter=max_iter, tol=tol, verbose=verbose)
 
-    # solve A for the final archetypes, so that fit_transform and transform agree
-    A = nnls(X, archetypes, **params)
-    losses[-1] = squared_norm(X - A @ archetypes)
-    return A, B, losses, converged
+    # solve S for the final archetypes, so that fit_transform and transform agree
+    S = nnls(X, A, **params)
+    losses[-1] = squared_norm(X - S @ A)
+    return S, C, losses, converged
