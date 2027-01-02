@@ -11,7 +11,7 @@ from sklearn.base import (
     _fit_context,
 )
 from sklearn.exceptions import ConvergenceWarning
-from sklearn.utils import check_array, check_random_state, gen_batches
+from sklearn.utils import check_array, check_random_state, deprecated, gen_batches
 from sklearn.utils._param_validation import Interval, StrOptions
 from sklearn.utils.validation import check_is_fitted, validate_data
 
@@ -23,6 +23,20 @@ INITS = {
     "furthest_first": furthest_first,
     "aa_plus_plus": aa_plus_plus,
 }
+
+# names of `method_params` before 0.15
+RENAMED_PARAMS = {
+    "pgd": {"max_iter_optimizer": "max_step_reductions", "beta": "step_shrinkage"},
+    "nnls": {"max_iter_optimizer": "max_iter", "const": "sum_to_one_weight"},
+}
+
+
+def warn_renamed(old, new):
+    warnings.warn(
+        f"`{old}` was renamed to `{new}` in 0.15, and the old name will be removed in 0.16.",
+        FutureWarning,
+        stacklevel=3,
+    )
 
 
 def as_type(V, dtype):
@@ -44,7 +58,7 @@ class BaseAA(TransformerMixin, BaseEstimator):
         "init": [StrOptions(set(INITS))],
         "n_init": [Interval(Integral, 1, None, closed="left")],
         "save_init": [bool],
-        "method": [StrOptions({"pgd", "pseudo_pgd"})],
+        "method": [StrOptions({"pgd", "normalized_pgd", "pseudo_pgd"}, deprecated={"pseudo_pgd"})],
         "method_params": [dict, None],
         "random_state": ["random_state"],
         "verbose": ["verbose"],
@@ -117,12 +131,27 @@ class BaseAA(TransformerMixin, BaseEstimator):
         """Residual sum of squares, for estimators whose loss has other terms."""
         return max(loss, 0.0)  # rounding can make a perfect fit slightly negative
 
+    def _renamed_params(self):
+        return RENAMED_PARAMS["nnls" if self.method == "nnls" else "pgd"]
+
+    def _warn_renamed(self):
+        if self.method == "pseudo_pgd":
+            warn_renamed("pseudo_pgd", "normalized_pgd")
+        for old, new in self._renamed_params().items():
+            if old in (self.method_params or {}):
+                warn_renamed(old, new)
+
+    def _method_params(self):
+        renamed = self._renamed_params()
+        return {renamed.get(name, name): v for name, v in (self.method_params or {}).items()}
+
     def _solver_params(self):
         return {
+            "method": "normalized_pgd" if self.method == "pseudo_pgd" else self.method,
+            "method_params": self._method_params(),
             "max_iter": self.max_iter,
             "tol": self.tol,
             "verbose": self.verbose,
-            **(self.method_params or {}),
         }
 
     def fit(self, X, y=None):
@@ -167,6 +196,7 @@ class BaseAA(TransformerMixin, BaseEstimator):
 
     def _fit(self, X, **data):
         """Fit validated X. Subclasses can pass extra data to the initialization and the solver."""
+        self._warn_renamed()
         rng = check_random_state(self.random_state)
 
         best = None
@@ -179,13 +209,14 @@ class BaseAA(TransformerMixin, BaseEstimator):
                 best, best_C_init = result, C_init
 
         if self.save_init:
-            self.B_init_ = best_C_init
+            self.arch_coefficients_init_ = best_C_init
             self.archetypes_init_ = self._archetypes(X, best_C_init).astype(X.dtype)
 
         S, C, self.loss_, converged = best
         self.rss_ = self._rss(X, S, C, self.loss_[-1])
         # everything is computed in float64
-        self.A_, self.B_ = as_type(S, X.dtype), as_type(C, X.dtype)
+        self.coefficients_ = as_type(S, X.dtype)
+        self.arch_coefficients_ = as_type(C, X.dtype)
         self.archetypes_ = self._archetypes(X, C).astype(X.dtype)
         self.n_iter_ = len(self.loss_) - 1
         if not converged:
@@ -196,15 +227,40 @@ class BaseAA(TransformerMixin, BaseEstimator):
                 ConvergenceWarning,
                 stacklevel=2,
             )
-        self.labels_ = self._labels(self.A_)
+        self.labels_ = self._labels(self.coefficients_)
         self.n_archetypes_ = self.archetypes_.shape[0]
 
-        # aliases
-        self.coefficients_ = self.A_
-        self.arch_coefficients_ = self.B_
-        self.reconstruction_error_ = self.rss_
+        return self.coefficients_
 
-        return self.A_
+    @property
+    def S_(self):
+        """Alias of `coefficients_`, as in the notation ``X = S @ C @ X``."""
+        return self.coefficients_
+
+    @property
+    def C_(self):
+        """Alias of `arch_coefficients_`, as in the notation ``X = S @ C @ X``."""
+        return self.arch_coefficients_
+
+    @deprecated("`A_` will be removed in 0.16. Use `coefficients_` or `S_`.")
+    @property
+    def A_(self):
+        return self.coefficients_
+
+    @deprecated("`B_` will be removed in 0.16. Use `arch_coefficients_` or `C_`.")
+    @property
+    def B_(self):
+        return self.arch_coefficients_
+
+    @deprecated("`B_init_` will be removed in 0.16. Use `arch_coefficients_init_`.")
+    @property
+    def B_init_(self):
+        return self.arch_coefficients_init_
+
+    @deprecated("`reconstruction_error_` will be removed in 0.16. Use `rss_`.")
+    @property
+    def reconstruction_error_(self):
+        return self.rss_
 
 
 class SamplesAA(ClassNamePrefixFeaturesOutMixin, BaseAA):

@@ -3,11 +3,11 @@ from numbers import Real
 import numpy as np
 from sklearn.base import _fit_context
 from sklearn.utils import check_array, check_consistent_length
-from sklearn.utils._param_validation import Interval
+from sklearn.utils._param_validation import Hidden, Interval, StrOptions
 from sklearn.utils.extmath import squared_norm
 from sklearn.utils.validation import check_is_fitted
 
-from ._base import SamplesAA
+from ._base import SamplesAA, warn_renamed
 from ._pgd import centered_gram, fit_gram, solve_coefficients
 
 
@@ -22,8 +22,8 @@ class FairAA(SamplesAA):
     ----------
     n_archetypes: int
         The number of archetypes to compute.
-    fairness_const: float, default=200.0
-        Weight of the fairness penalty, `fairness_const * ||Z.T @ S||^2`.
+    fairness_weight: float, default=200.0
+        Weight of the fairness penalty, `fairness_weight * ||Z.T @ S||^2`.
     max_iter : int, default=5000
         Maximum number of iterations of the archetype analysis algorithm
         for a single run.
@@ -40,7 +40,7 @@ class FairAA(SamplesAA):
         If True, save the initial archetypes in the attribute `archetypes_init_`,
     method: str, default='pgd'
         The optimization method to use for the archetypes and the coefficients,
-        must be one of the following: 'pgd', 'pseudo_pgd'. See :ref:`optimization-methods`.
+        must be one of the following: 'pgd', 'normalized_pgd'. See :ref:`optimization-methods`.
     method_params : dict, default=None
         Additional arguments to pass to the optimization method. See :ref:`optimization-methods`.
     verbose : bool, default=False
@@ -48,6 +48,11 @@ class FairAA(SamplesAA):
     random_state : int, RandomState instance or None, default=None
         Determines random number generation of coefficients in initialization.
         Use an int to make the randomness reproducible.
+    fairness_const : float
+        Old name of `fairness_weight`.
+
+        .. deprecated:: 0.15.0
+            It will be removed in 0.16.
 
     Attributes
     ----------
@@ -58,11 +63,13 @@ class FairAA(SamplesAA):
         The number of archetypes after fitting.
     archetypes_init_ : np.ndarray
         The initial archetypes. It is only available if `save_init=True`.
+    arch_coefficients_init_ : np.ndarray
+        The initial `arch_coefficients_`. It is only available if `save_init=True`.
     coefficients_ : np.ndarray
-        The similarity degree of each sample to each archetype.
+        The similarity degree of each sample to each archetype. Also available as `S_`.
         It has shape `(n_samples, n_archetypes)`.
     arch_coefficients_ : np.ndarray
-        The similarity degree of each archetype to each sample.
+        The similarity degree of each archetype to each sample. Also available as `C_`.
         It has shape `(n_archetypes, n_samples)`.
     labels_ : np.ndarray
         The label of each sample. It is the index of the closest archetype.
@@ -75,14 +82,18 @@ class FairAA(SamplesAA):
 
     _parameter_constraints: dict = {
         **SamplesAA._parameter_constraints,
-        "fairness_const": [Interval(Real, 0, None, closed="left")],
+        "fairness_weight": [Interval(Real, 0, None, closed="left")],
+        "fairness_const": [
+            Interval(Real, 0, None, closed="left"),
+            Hidden(StrOptions({"deprecated"})),
+        ],
     }
 
     def __init__(
         self,
         n_archetypes,
         *,
-        fairness_const=200,
+        fairness_weight=200,
         max_iter=5000,
         tol=1e-6,
         init="aa_plus_plus",
@@ -92,6 +103,7 @@ class FairAA(SamplesAA):
         method_params=None,
         verbose=False,
         random_state=None,
+        fairness_const="deprecated",
     ):
         super().__init__(
             n_archetypes,
@@ -105,6 +117,7 @@ class FairAA(SamplesAA):
             verbose=verbose,
             random_state=random_state,
         )
+        self.fairness_weight = fairness_weight
         self.fairness_const = fairness_const
 
     def _scaled_Z(self, X, Z):
@@ -113,7 +126,13 @@ class FairAA(SamplesAA):
             raise ValueError("FairAA needs the sensitive features Z.")
         Z = check_array(Z, dtype=np.float64, input_name="Z")
         check_consistent_length(X, Z)
-        return np.sqrt(self.fairness_const) * Z
+        old = self.fairness_const
+        return np.sqrt(self.fairness_weight if old == "deprecated" else old) * Z
+
+    def _warn_renamed(self):
+        super()._warn_renamed()
+        if self.fairness_const != "deprecated":
+            warn_renamed("fairness_const", "fairness_weight")
 
     def fit(self, X, y=None, Z=None):
         """
@@ -163,7 +182,7 @@ class FairAA(SamplesAA):
 
     def _solve(self, X, S, C, rng, Z):
         params = self._solver_params()
-        return S, C, *fit_gram(S, C, *centered_gram(X), method=self.method, Z=Z, **params)
+        return S, C, *fit_gram(S, C, *centered_gram(X), Z=Z, **params)
 
     def _rss(self, X, S, C, loss):
         X = X.astype(np.float64)

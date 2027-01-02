@@ -12,11 +12,11 @@ from archetypes import AA, ADA, NAA, BiAA
     "method,method_params",
     [
         ("nnls", None),
-        ("nnls", {"max_iter_optimizer": 100, "const": 10}),
+        ("nnls", {"max_iter": 100, "sum_to_one_weight": 10}),
         ("pgd", None),
-        ("pgd", {"max_iter_optimizer": 20, "beta": 0.8}),
-        ("pseudo_pgd", None),
-        ("pseudo_pgd", {"max_iter_optimizer": 20, "beta": 0.8}),
+        ("pgd", {"max_step_reductions": 20, "step_shrinkage": 0.8}),
+        ("normalized_pgd", None),
+        ("normalized_pgd", {"max_step_reductions": 20, "step_shrinkage": 0.8}),
     ],
 )
 @pytest.mark.parametrize("data_format", ["dense", "sparse"])
@@ -50,7 +50,7 @@ def test_AA_gives_the_same_with_and_without_the_gram_matrix():
     np.testing.assert_allclose(sparse.coefficients_, dense.coefficients_)
 
 
-@pytest.mark.parametrize("method", ["pgd", "pseudo_pgd"])
+@pytest.mark.parametrize("method", ["pgd", "normalized_pgd"])
 @pytest.mark.parametrize("data_format", ["dense", "sparse"])
 def test_BiAA_is_deprecated_NAA(method, data_format):
     data = np.random.default_rng(0).uniform(size=(30, 20))
@@ -71,9 +71,9 @@ def test_BiAA_is_deprecated_NAA(method, data_format):
     "method,method_params",
     [
         ("pgd", None),
-        ("pgd", {"max_iter_optimizer": 20, "beta": 0.8}),
-        ("pseudo_pgd", None),
-        ("pseudo_pgd", {"max_iter_optimizer": 20, "beta": 0.8}),
+        ("pgd", {"max_step_reductions": 20, "step_shrinkage": 0.8}),
+        ("normalized_pgd", None),
+        ("normalized_pgd", {"max_step_reductions": 20, "step_shrinkage": 0.8}),
     ],
 )
 @pytest.mark.parametrize(
@@ -111,7 +111,7 @@ def test_projection(proj_func):
     "method,method_params",
     [
         ("nnls", None),
-        ("nnls", {"max_iter_optimizer": 100, "const": 10}),
+        ("nnls", {"max_iter": 100, "sum_to_one_weight": 10}),
     ],
 )
 def test_ADA(method, method_params):

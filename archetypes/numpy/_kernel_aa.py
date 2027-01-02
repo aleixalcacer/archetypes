@@ -39,7 +39,7 @@ class KernelAA(SamplesAA):
         If True, save the initial archetypes in the attribute `archetypes_init_`,
     method: str, default='pgd'
         The optimization method to use for the archetypes and the coefficients,
-        must be one of the following: 'pgd', 'pseudo_pgd'. See :ref:`optimization-methods`.
+        must be one of the following: 'pgd', 'normalized_pgd'. See :ref:`optimization-methods`.
     method_params : dict, default=None
         Additional arguments to pass to the optimization method. See :ref:`optimization-methods`.
     verbose : bool, default=False
@@ -59,11 +59,13 @@ class KernelAA(SamplesAA):
         The number of archetypes after fitting.
     archetypes_init_ : np.ndarray
         The initial archetypes. It is only available if `save_init=True`.
+    arch_coefficients_init_ : np.ndarray
+        The initial `arch_coefficients_`. It is only available if `save_init=True`.
     coefficients_ : np.ndarray
-        The similarity degree of each sample to each archetype.
+        The similarity degree of each sample to each archetype. Also available as `S_`.
         It has shape `(n_samples, n_archetypes)`.
     arch_coefficients_ : np.ndarray
-        The similarity degree of each archetype to each sample.
+        The similarity degree of each archetype to each sample. Also available as `C_`.
         It has shape `(n_archetypes, n_samples)`.
     labels_ : np.ndarray
         The label of each sample. It is the index of the closest archetype.
@@ -136,7 +138,7 @@ class KernelAA(SamplesAA):
 
     def _solve(self, X, S, C, rng, K):
         params = self._solver_params()
-        return S, C, *fit_gram(S, C, K.__matmul__, np.trace(K), method=self.method, **params)
+        return S, C, *fit_gram(S, C, K.__matmul__, np.trace(K), **params)
 
     def _transform(self, X):
         return solve_coefficients(*self._inner_products(X))
@@ -144,8 +146,8 @@ class KernelAA(SamplesAA):
     def _inner_products(self, X):
         """Inner products, in the feature space, of the archetypes with X and with themselves."""
         # the archetypes are mixtures of a few samples, so the kernel of the others is not needed
-        used = np.flatnonzero(self.B_.any(axis=0))
-        C, X_used = self.B_[:, used].astype(np.float64), self.X_[used]
+        used = np.flatnonzero(self.arch_coefficients_.any(axis=0))
+        C, X_used = self.arch_coefficients_[:, used].astype(np.float64), self.X_[used]
         return self._kernel(X, X_used) @ C.T, C @ self._kernel(X_used) @ C.T
 
     def _score(self, X, S):

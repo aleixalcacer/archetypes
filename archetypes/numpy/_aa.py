@@ -33,7 +33,7 @@ class AA(SamplesAA):
         If True, save the initial archetypes in the attribute `archetypes_init_`,
     method: str, default='pgd'
         The optimization method to use for the archetypes and the coefficients,
-        must be one of the following: 'nnls', 'pgd', 'pseudo_pgd'. See :ref:`optimization-methods`.
+        must be one of the following: 'nnls', 'pgd', 'normalized_pgd'. See :ref:`optimization-methods`.
     method_params : dict, default=None
         Additional arguments to pass to the optimization method. See :ref:`optimization-methods`.
     verbose : bool, default=False
@@ -51,11 +51,13 @@ class AA(SamplesAA):
         The number of archetypes after fitting.
     archetypes_init_ : np.ndarray
         The initial archetypes. It is only available if `save_init=True`.
+    arch_coefficients_init_ : np.ndarray
+        The initial `arch_coefficients_`. It is only available if `save_init=True`.
     coefficients_ : np.ndarray
-        The similarity degree of each sample to each archetype.
+        The similarity degree of each sample to each archetype. Also available as `S_`.
         It has shape `(n_samples, n_archetypes)`.
     arch_coefficients_ : np.ndarray
-        The similarity degree of each archetype to each sample.
+        The similarity degree of each archetype to each sample. Also available as `C_`.
         It has shape `(n_archetypes, n_samples)`.
     labels_ : np.ndarray
         The label of each sample. It is the index of the closest archetype.
@@ -68,7 +70,9 @@ class AA(SamplesAA):
 
     _parameter_constraints: dict = {
         **SamplesAA._parameter_constraints,
-        "method": [StrOptions({"nnls", "pgd", "pseudo_pgd"})],
+        "method": [
+            StrOptions({"nnls", "pgd", "normalized_pgd", "pseudo_pgd"}, deprecated={"pseudo_pgd"})
+        ],
     }
 
     def __sklearn_tags__(self):
@@ -84,17 +88,17 @@ class AA(SamplesAA):
         )
 
     def _solve(self, X, S, C, rng):
-        return fit_aa(X, S, C, self.method, **self._solver_params())
+        return fit_aa(X, S, C, **self._solver_params())
 
     def _transform(self, X):
         if self.method == "nnls":
-            return nnls(X, self.archetypes_, **(self.method_params or {}))
+            return nnls(X, self.archetypes_, **self._method_params())
         origin = self.archetypes_.mean(axis=0, dtype=np.float64)
         A = self.archetypes_ - origin
         return solve_coefficients(X @ A.T - origin @ A.T, A @ A.T)
 
 
-def fit_aa(X, S, C, method, **params):
+def fit_aa(X, S, C, *, method, **params):
     """Archetypal analysis from S and C. Returns S, C, the losses and whether they converged."""
     if method == "nnls":
         X = X.astype(np.float64)

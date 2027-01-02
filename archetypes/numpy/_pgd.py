@@ -60,12 +60,12 @@ def centered_gram(X):
 class ProjectedGradientStep:
     """Projected gradient step on one matrix, with a step size that adapts between calls."""
 
-    def __init__(self, method, *, step_size=1.0, max_iter_optimizer=10, beta=0.5):
-        self.pseudo = method == "pseudo_pgd"
-        self.project = l1_normalize_proj if self.pseudo else unit_simplex_proj
+    def __init__(self, method, *, step_size=1.0, max_step_reductions=10, step_shrinkage=0.5):
+        self.normalize = method == "normalized_pgd"
+        self.project = l1_normalize_proj if self.normalize else unit_simplex_proj
         self.step_size = step_size
-        self.max_iter_optimizer = max_iter_optimizer
-        self.beta = beta
+        self.max_step_reductions = max_step_reductions
+        self.step_shrinkage = step_shrinkage
 
     def __call__(self, V, grad, curvature, evaluate, loss):
         """
@@ -76,11 +76,11 @@ class ProjectedGradientStep:
         """
         # steps are relative to the curvature, so they do not depend on the units of X
         grad /= curvature or 1.0
-        if self.pseudo:
+        if self.normalize:
             grad -= np.einsum("ij,ij->i", V, grad)[:, None]
 
         V_new = np.empty_like(V)
-        for _ in range(self.max_iter_optimizer):
+        for _ in range(self.max_step_reductions):
             np.multiply(grad, -self.step_size, out=V_new)
             V_new += V
             self.project(V_new)
@@ -88,9 +88,9 @@ class ProjectedGradientStep:
             new_loss, extra = evaluate(V_new)
             if new_loss < loss:
                 np.copyto(V, V_new)
-                self.step_size /= self.beta  # leave some room for step size shrinkage
+                self.step_size /= self.step_shrinkage  # leave some room for step size shrinkage
                 return new_loss, extra
-            self.step_size *= self.beta
+            self.step_size *= self.step_shrinkage
 
         return loss, None
 
@@ -135,15 +135,17 @@ def penalty(Z, S):
     return 0.0 if Z is None else float(np.sum((Z.T @ S) ** 2))
 
 
-def fit_gram(S, C, gram_dot, X_norm, *, method, max_iter, tol, verbose=False, Z=None, **params):
+def fit_gram(
+    S, C, gram_dot, X_norm, *, method, method_params, max_iter, tol, verbose=False, Z=None
+):
     """
     Minimise ``||X - S @ C @ X||^2 + ||Z.T @ S||^2``, updating S and C in place.
 
     X is only used through gram_dot(V) = X @ X.T @ V and its squared norm. Returns the losses and
     whether they converged.
     """
-    step_S = ProjectedGradientStep(method, **params)
-    step_C = ProjectedGradientStep(method, **params)
+    step_S = ProjectedGradientStep(method, **method_params)
+    step_C = ProjectedGradientStep(method, **method_params)
     XAt = gram_dot(C.T)
     loss = quadratic_loss(X_norm, S, XAt, S.T @ S, C @ XAt) + penalty(Z, S)
 
