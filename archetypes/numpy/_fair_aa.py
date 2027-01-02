@@ -59,7 +59,7 @@ class FairAA(SamplesAA):
         Old name of `fairness_weight`.
 
         .. deprecated:: 0.15.0
-            It will be removed in 0.16.
+            It will be removed in 0.17.
 
     Attributes
     ----------

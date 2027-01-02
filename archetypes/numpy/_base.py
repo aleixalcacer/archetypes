@@ -33,7 +33,7 @@ RENAMED_PARAMS = {
 
 def warn_renamed(old, new):
     warnings.warn(
-        f"`{old}` was renamed to `{new}` in 0.15, and the old name will be removed in 0.16.",
+        f"`{old}` was renamed to `{new}` in 0.15, and the old name will be removed in 0.17.",
         FutureWarning,
         stacklevel=3,
     )
@@ -242,22 +242,22 @@ class BaseAA(TransformerMixin, BaseEstimator):
         """Alias of `arch_coefficients_`, as in the notation ``X = S @ C @ X``."""
         return self.arch_coefficients_
 
-    @deprecated("`A_` will be removed in 0.16. Use `coefficients_` or `S_`.")
+    @deprecated("`A_` will be removed in 0.17. Use `coefficients_` or `S_`.")
     @property
     def A_(self):
         return self.coefficients_
 
-    @deprecated("`B_` will be removed in 0.16. Use `arch_coefficients_` or `C_`.")
+    @deprecated("`B_` will be removed in 0.17. Use `arch_coefficients_` or `C_`.")
     @property
     def B_(self):
         return self.arch_coefficients_
 
-    @deprecated("`B_init_` will be removed in 0.16. Use `arch_coefficients_init_`.")
+    @deprecated("`B_init_` will be removed in 0.17. Use `arch_coefficients_init_`.")
     @property
     def B_init_(self):
         return self.arch_coefficients_init_
 
-    @deprecated("`reconstruction_error_` will be removed in 0.16. Use `rss_`.")
+    @deprecated("`reconstruction_error_` will be removed in 0.17. Use `rss_`.")
     @property
     def reconstruction_error_(self):
         return self.rss_

@@ -1,11 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
 
-- New `archetypes.metrics.normalized_mutual_info`, which tells if two models found the same archetypes. It helps to choose
-  the number of archetypes.
+### Changes to take into account
+
 - **The default of `AA` and `ADA` is `method="auto"`**, instead of `"pgd"`. It is `active_set`, which is usually faster, or
   `pgd` if the data is sparse or `method_params` is given. The results can differ. Pass `method="pgd"` to get the old ones.
+- The old names that changed in 0.15 still work, and will be removed in 0.17 instead of 0.16.
+
+### New
+
+- `archetypes.metrics.normalized_mutual_info` tells if two models found the same archetypes. It helps to choose the number
+  of archetypes.
+
+### Faster
+
 - `method="active_set"` is faster in `AA` with many samples, because the coefficients are now computed in Cython and
   the residuals are not computed in each iteration. The results are the same up to rounding.
 
