@@ -126,7 +126,8 @@ def test_does_not_depend_on_units(name, scale, method):
 def test_does_not_depend_on_the_origin(name, dtype):
     name, *method = name.split("-")
     Estimator, k, data = ESTIMATORS[name]
-    params = {"random_state": 0}
+    # several starts can reach the same minimum, and rounding would choose the order of the archetypes
+    params = {"random_state": 0, "n_init": 1}
     if method:
         params["method"] = method[0]
     if name == "KernelAA":
