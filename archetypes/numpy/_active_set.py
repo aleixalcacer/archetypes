@@ -3,65 +3,26 @@ Active set solver, `method="active_set"`.
 
 Chen, Mairal and Harchaoui (2014), https://doi.org/10.1109/CVPR.2014.192
 
-Each iteration solves S exactly, and then each archetype exactly with the others fixed. An archetype
-is a mixture of a few samples, so its problem is solved only on them, adding and dropping samples
-until no other one helps.
+It solves exactly the problems of the alternating algorithm. An archetype is a mixture of a few
+samples, so its problem is solved only on them, adding and dropping samples until no other one helps.
 """
 
 import numpy as np
 
-from ._pgd import iterate
+from ._alternating import fit_alternating
 
 
-def fit_active_set(X, S, C, *, max_iter, tol, verbose=False):
+def fit_active_set(X, S, C, **params):
     """Archetypal analysis of centered X. Returns S, C, the losses and whether they converged."""
-    C = C.copy()
-    A = C @ X
     scale = np.sum(X**2) / len(X) or 1.0
-
-    def update():
-        nonlocal S
-        S, R = _solve_S(X, C, A, scale)
-        for k, s in enumerate(S.T):
-            sq_norm = s @ s
-            if sq_norm == 0:
-                continue
-            # with the others fixed, the loss is sq_norm * ||target - C[k] @ X||^2 + constant
-            target = A[k] + s @ R / sq_norm
-            C[k] = closest_mixture(X, target, C[k], scale)
-            new = C[k] @ X
-            R += np.outer(s, A[k] - new)
-            A[k] = new
-        return float(np.sum(R**2))
-
-    loss = float(np.sum((X - S @ A) ** 2))
-    losses, converged = iterate(update, loss, max_iter=max_iter, tol=tol, verbose=verbose)
-
-    # solve S for the final archetypes, so that fit_transform and transform agree
-    S = solve_simplex(X @ A.T, A @ A.T)
-    losses[-1] = float(np.sum((X - S @ A) ** 2))
-    return S, C, losses, converged
-
-
-def _solve_S(X, C, A, scale):
-    """
-    S for the archetypes A = C @ X, and the residual.
-
-    The loss does not depend on an archetype that no sample uses, so it would never move. It is
-    replaced, in place, by the sample with the largest residual. They are replaced one by one, so
-    that two of them do not become the same sample.
-    """
-    for attempt in range(len(A) + 1):
-        S = solve_simplex(X @ A.T, A @ A.T)
-        R = X - S @ A
-        unused = np.flatnonzero(~S.any(axis=0))
-        sq_residuals = np.sum(R**2, axis=1)
-        worst = sq_residuals.argmax()
-        if attempt == len(A) or unused.size == 0 or sq_residuals[worst] <= 1e-12 * scale:
-            return S, R
-        C[unused[0]] = 0
-        C[unused[0], worst] = 1
-        A[unused[0]] = X[worst]
+    return fit_alternating(
+        X,
+        S,
+        C,
+        solve_S=lambda A: solve_simplex(X @ A.T, A @ A.T),
+        solve_c=lambda target, c: closest_mixture(X, target, c, scale),
+        **params,
+    )
 
 
 def solve_simplex(XAt, gram, S=None):
