@@ -403,3 +403,15 @@ def test_aliases_and_old_attributes(name):
     }.items():
         with pytest.warns(FutureWarning, match=new):
             assert getattr(model, old) is getattr(model, new)
+
+
+@pytest.mark.parametrize("method", ["pgd", "normalized_pgd"])
+def test_fairness_costs_little_if_the_sensitive_feature_is_unrelated(method):
+    rng = np.random.default_rng(0)
+    data, unrelated = rng.normal(size=(200, 5)), rng.normal(size=(200, 1))
+    unrelated -= unrelated.mean()
+
+    fair = FairAA(4, method=method, random_state=0).fit(data, Z=unrelated)
+
+    assert fair.rss_ < 1.05 * AA(4, method=method, random_state=0).fit(data).rss_
+    assert np.abs(unrelated.T @ fair.coefficients_).max() < 0.1
