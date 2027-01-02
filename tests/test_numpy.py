@@ -46,7 +46,7 @@ def test_AA(method, method_params, data_format):
 def test_AA_gives_the_same_with_and_without_the_gram_matrix():
     # X @ X.T is only formed for dense data with at least as many features as samples
     X = np.random.default_rng(0).uniform(size=(20, 50))
-    dense, sparse = (AA(3, random_state=0).fit(data) for data in (X, csr_matrix(X)))
+    dense, sparse = (AA(3, method="pgd", random_state=0).fit(data) for data in (X, csr_matrix(X)))
 
     np.testing.assert_allclose(sparse.coefficients_, dense.coefficients_)
 

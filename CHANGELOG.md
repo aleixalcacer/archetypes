@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The default of `AA` and `ADA` is `method="auto"`**, instead of `"pgd"`. It is `active_set`, which is usually faster, or
+  `pgd` if the data is sparse or `method_params` is given. The results can differ. Pass `method="pgd"` to get the old ones.
 - `method="active_set"` is faster in `AA` with many samples, because the coefficients are now computed in Cython and
   the residuals are not computed in each iteration. The results are the same up to rounding.
 

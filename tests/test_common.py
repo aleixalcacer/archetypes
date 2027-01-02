@@ -122,7 +122,7 @@ def test_does_not_depend_on_units(name, scale, method):
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
-@pytest.mark.parametrize("name", [*ESTIMATORS, "AA-nnls"])
+@pytest.mark.parametrize("name", [*ESTIMATORS, "AA-nnls", "AA-pgd"])
 def test_does_not_depend_on_the_origin(name, dtype):
     name, *method = name.split("-")
     Estimator, k, data = ESTIMATORS[name]
@@ -151,8 +151,24 @@ def test_sparse_data_does_not_depend_on_the_origin():
     np.testing.assert_allclose(sparse.transform(csr_matrix(X + 100)), sparse.S_, atol=1e-6)
 
 
+@pytest.mark.parametrize(
+    "data,params,expected",
+    [
+        (X, {}, "active_set"),
+        (csr_matrix(X), {}, "pgd"),
+        (X, {"method_params": {"step_size": 2.0}}, "pgd"),
+    ],
+)
+def test_auto_method(data, params, expected):
+    model = AA(3, random_state=0, **params).fit(data)
+    same = AA(3, method=expected, random_state=0, **params).fit(data)
+
+    np.testing.assert_array_equal(model.coefficients_, same.coefficients_)
+    np.testing.assert_array_equal(model.transform(data), same.transform(data))
+
+
 @pytest.mark.parametrize("max_iter", [1, 300])
-@pytest.mark.parametrize("name", ["AA", "AA-nnls", "ADA", "KernelAA", "FairAA"])
+@pytest.mark.parametrize("name", ["AA", "AA-nnls", "AA-pgd", "ADA", "KernelAA", "FairAA"])
 def test_fit_transform_is_transform(name, max_iter):
     name, *method = name.split("-")
     Estimator, k, data = ESTIMATORS[name]
@@ -211,7 +227,8 @@ def test_save_init_is_the_one_of_the_best_run(name, monkeypatch):
 @pytest.mark.parametrize("init", ["uniform", "furthest_sum", "furthest_first", "aa_plus_plus"])
 def test_init_with_sparse_data(init):
     dense, sparse = (
-        AA(4, init=init, save_init=True, random_state=0).fit(data) for data in (X, csr_matrix(X))
+        AA(4, init=init, method="pgd", save_init=True, random_state=0).fit(data)
+        for data in (X, csr_matrix(X))
     )
     np.testing.assert_allclose(sparse.archetypes_init_, dense.archetypes_init_)
 
@@ -305,7 +322,7 @@ def test_transform_is_as_good_as_fit(name):
 
 
 def test_linear_kernel_and_no_fairness_are_AA():
-    params = {"n_archetypes": 3, "n_init": 1, "random_state": 0}
+    params = {"n_archetypes": 3, "n_init": 1, "method": "pgd", "random_state": 0}
     expected = AA(**params).fit(X).archetypes_
 
     np.testing.assert_allclose(KernelAA(kernel="linear", **params).fit(X).archetypes_, expected)
