@@ -77,6 +77,10 @@ class NAA(BaseAA):
         The loss at each iteration.
     rss_ : float
         The residual sum of squares of the fitted data.
+    n_iter_ : int
+        The number of iterations of the best run.
+    n_features_in_ : int
+        The size of the second dimension of the fitted data.
 
     References
     ----------
@@ -84,6 +88,20 @@ class NAA(BaseAA):
            learning of observations and features based on extremes. IEEE Transactions on Pattern
            Analysis and Machine Intelligence, 46(12), 8228-8239.
            https://doi.org/10.1109/TPAMI.2024.3400730
+
+    Examples
+    --------
+    >>> from sklearn.datasets import load_iris
+    >>> from archetypes import NAA
+    >>> X = load_iris().data
+
+    Three archetypes of the samples and two of the features:
+
+    >>> model = NAA(n_archetypes=(3, 2), random_state=0).fit(X)
+    >>> model.archetypes_.shape
+    (3, 2)
+    >>> [S.shape for S in model.coefficients_]
+    [(150, 3), (4, 2)]
     """
 
     _parameter_constraints: dict = {

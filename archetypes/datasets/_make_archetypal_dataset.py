@@ -15,7 +15,9 @@ def make_archetypal_dataset(archetypes, shape, alpha=1.0, noise=0.0, generator=N
     shape : tuple of int
         The shape of the dataset.
     alpha : float, default=1.
-        The concentration parameter of the Dirichlet distribution.
+        The concentration parameter of the Dirichlet distribution of the coefficients. Each sample
+        is generated from one archetype, whose parameter is always 1, and `alpha` is the one of the
+        others: the smaller it is, the closer the samples are to their archetype.
     noise : float, default=0.
         The standard deviation of the gaussian noise.
     generator : int, Generator, RandomState or None, default=None

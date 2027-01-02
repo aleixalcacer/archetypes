@@ -80,11 +80,26 @@ class KernelAA(SamplesAA):
         The loss at each iteration.
     rss_ : float
         The residual sum of squares of the fitted data, in the feature space.
+    n_iter_ : int
+        The number of iterations of the best run.
+    n_features_in_ : int
+        The number of features of the fitted data.
+    X_ : np.ndarray
+        The fitted data, which `transform` needs to compute the kernel.
 
     References
     ----------
     .. [1] Mørup, M. and Hansen, L. K. (2012). Archetypal analysis for machine learning and data
            mining. Neurocomputing, 80, 54-63. https://doi.org/10.1016/j.neucom.2011.06.033
+
+    Examples
+    --------
+    >>> from sklearn.datasets import load_iris
+    >>> from archetypes import KernelAA
+    >>> X = load_iris().data
+    >>> model = KernelAA(n_archetypes=3, kernel="rbf", kernel_params={"gamma": 0.1}, random_state=0)
+    >>> model.fit_transform(X).shape
+    (150, 3)
     """
 
     _parameter_constraints: dict = {

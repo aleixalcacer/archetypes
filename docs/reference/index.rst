@@ -10,7 +10,8 @@ Whether you are a developer who is new to our API or an experienced user looking
 Algorithms
 ----------
 
-This section provides an overview of the main algorithms implemented in the `archetypes` package. Each algorithm is designed to address different aspects of archetypal analysis, offering flexibility and performance across various computational backends. Explore the summaries and links below to learn more about their features, usage, and implementation details.
+The models, which are scikit-learn estimators. Their parameters `method` and `init` are explained in
+:ref:`optimization-methods` and :ref:`initialization-methods`.
 
 .. currentmodule:: archetypes
 .. autosummary::
@@ -62,7 +63,7 @@ This section covers the visualization tools provided by the `archetypes` package
 Datasets
 --------
 
-This section introduces dataset-related utilities included in the `archetypes` package. These functions allow you to generate synthetic datasets with known archetypal structures, load benchmark datasets, and create controlled experimental scenarios. They are essential for algorithm validation, performance benchmarking, testing new methodological ideas, and educational purposes in archetypal analysis.
+Generate synthetic data from known archetypes.
 
 .. currentmodule:: archetypes.datasets
 

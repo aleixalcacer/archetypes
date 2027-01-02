@@ -81,11 +81,28 @@ class AA(SamplesAA):
         The loss at each iteration.
     rss_ : float
         The residual sum of squares of the fitted data.
+    n_iter_ : int
+        The number of iterations of the best run.
+    n_features_in_ : int
+        The number of features of the fitted data.
 
     References
     ----------
     .. [1] Cutler, A. and Breiman, L. (1994). Archetypal analysis. Technometrics, 36(4), 338-347.
            https://doi.org/10.2307/1269949
+
+    Examples
+    --------
+    >>> from sklearn.datasets import load_iris
+    >>> from archetypes import AA
+    >>> X = load_iris().data
+    >>> model = AA(n_archetypes=3, random_state=0).fit(X)
+    >>> model.archetypes_.shape
+    (3, 4)
+    >>> model.coefficients_.shape
+    (150, 3)
+    >>> round(model.score(X), 2)
+    0.96
     """
 
     _parameter_constraints: dict = {
@@ -151,6 +168,7 @@ class AA(SamplesAA):
 
 
 def choose_method(method, method_params, X):
+    """The solver that `method` means for X, which is only different for "auto"."""
     if method != "auto":
         return method
     # the active set has no parameters, so they are for pgd

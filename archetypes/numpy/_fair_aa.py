@@ -85,11 +85,30 @@ class FairAA(SamplesAA):
         The loss at each iteration, including the fairness penalty.
     rss_ : float
         The residual sum of squares of the fitted data, without the penalty.
+    n_iter_ : int
+        The number of iterations of the best run.
+    n_features_in_ : int
+        The number of features of the fitted data.
 
     References
     ----------
     .. [1] Alcacer, A. and Epifanio, I. (2025). Incorporating fairness constraints into archetypal
            analysis. arXiv:2507.12021. https://doi.org/10.48550/arXiv.2507.12021
+
+    Examples
+    --------
+    >>> from sklearn.datasets import load_iris
+    >>> from archetypes import FairAA
+    >>> X = load_iris().data
+    >>> Z = X[:, [1]] > 3  # the sensitive feature, here if the sepal is wide
+    >>> Z = Z - Z.mean()
+    >>> model = FairAA(n_archetypes=3, random_state=0).fit(X, Z=Z)
+
+    The coefficients hardly depend on it:
+
+    >>> covariance = Z.T @ model.coefficients_ / len(X)
+    >>> bool(abs(covariance).max() < 0.01)
+    True
     """
 
     _parameter_constraints: dict = {
