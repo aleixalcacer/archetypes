@@ -9,7 +9,7 @@
 
 ### Names that change
 
-The old names still work, with a `FutureWarning`, and will be removed in 0.16. The results are the same.
+The old names still work, with a `FutureWarning`, and will be removed in 0.16.
 
 | Where                          | Old                     | New                            |
 |--------------------------------|-------------------------|--------------------------------|
@@ -31,6 +31,9 @@ The old names still work, with a `FutureWarning`, and will be removed in 0.16. T
 ### Fixed
 
 - `save_init=True` saves the initial archetypes of the best run, instead of the ones of the last run.
+- `normalized_pgd` and `nnls` gave a small weight to all the samples in each archetype, which moved the archetypes towards
+  the mean in data with many samples. Their results change slightly.
+- `nnls` no longer depends on the units of the data: `sum_to_one_weight` is relative to the norm of the samples.
 - The coefficients of `ADA` sum to one also when the archetypoids are almost equal to the mean of the data.
 
 ## 0.14.0

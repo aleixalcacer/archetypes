@@ -13,10 +13,16 @@ from ._pgd import centered_gram, fit_gram, solve_coefficients
 
 class FairAA(SamplesAA):
     """
-    Fair Archetype Analysis.
+    Fair Archetypal Analysis.
 
-    This class implements the Fair Archetype Analysis algorithm, which is a variant of the
-    archetype analysis that incorporates fairness constraints.
+    Archetypal analysis whose coefficients depend as little as possible on some sensitive features Z
+    [1]_, such as the sex or the age. It minimises::
+
+        ||X - S @ C @ X||^2 + fairness_weight * ||Z.T @ S||^2
+
+    where the rows of S (`coefficients_`) and C (`arch_coefficients_`) are non-negative and sum to
+    one. If the features of Z are centered, the penalty is zero when they are not correlated with the
+    coefficients.
 
     Parameters
     ----------
@@ -25,7 +31,7 @@ class FairAA(SamplesAA):
     fairness_weight: float, default=200.0
         Weight of the fairness penalty, `fairness_weight * ||Z.T @ S||^2`.
     max_iter : int, default=5000
-        Maximum number of iterations of the archetype analysis algorithm
+        Maximum number of iterations of the algorithm
         for a single run.
     tol : float, default=1e-6
         Relative tolerance of two consecutive iterations to declare convergence.
@@ -34,13 +40,14 @@ class FairAA(SamplesAA):
         the following: 'uniform', 'furthest_sum', 'furthest_first' or 'aa_plus_plus'.
         See :ref:`initialization-methods`.
     n_init : int, default=3
-        Number of time the archetype analysis algorithm will be run with different
+        Number of times the algorithm will be run with different
         initializations. The final results will be the best output of n_init consecutive runs.
     save_init : bool, default=False
-        If True, save the initial archetypes in the attribute `archetypes_init_`,
+        If True, save the initial archetypes in `archetypes_init_` and `arch_coefficients_init_`.
     method: str, default='pgd'
         The optimization method to use for the archetypes and the coefficients,
-        must be one of the following: 'pgd', 'normalized_pgd'. See :ref:`optimization-methods`.
+        must be one of the following: 'pgd', 'normalized_pgd'.
+        See :ref:`optimization-methods`.
     method_params : dict, default=None
         Additional arguments to pass to the optimization method. See :ref:`optimization-methods`.
     verbose : bool, default=False
@@ -72,12 +79,17 @@ class FairAA(SamplesAA):
         The similarity degree of each archetype to each sample. Also available as `C_`.
         It has shape `(n_archetypes, n_samples)`.
     labels_ : np.ndarray
-        The label of each sample. It is the index of the closest archetype.
+        The label of each sample. It is the archetype with the largest coefficient.
         It has shape `(n_samples,)`.
     loss_ : list
         The loss at each iteration, including the fairness penalty.
     rss_ : float
         The residual sum of squares of the fitted data, without the penalty.
+
+    References
+    ----------
+    .. [1] Alcacer, A. and Epifanio, I. (2025). Incorporating fairness constraints into archetypal
+           analysis. arXiv:2507.12021. https://doi.org/10.48550/arXiv.2507.12021
     """
 
     _parameter_constraints: dict = {

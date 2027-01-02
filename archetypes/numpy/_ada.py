@@ -12,13 +12,13 @@ class ADA(SamplesAA):
     """
     Archetypoid Analysis.
 
-    Archetypoids are samples of the data. They are found as in Vinué, Epifanio and Alemany (2015,
-    https://doi.org/10.1016/j.csda.2015.01.018): archetypal analysis gives the initial ones
-    (BUILD), and then they are exchanged for other samples while that lowers the loss (SWAP).
+    Like archetypal analysis, but the archetypes are samples of the data, the archetypoids [1]_. It
+    minimises ``||X - S @ C @ X||^2``, where each row of C has a single one and the rest are zeros.
 
-    The time of SWAP grows with the square of the number of samples. For large data, use
-    `subsample_size` to run it only on subsamples, as in the ADALARA algorithm of Vinué and
-    Epifanio (2021, https://doi.org/10.1007/s11634-020-00412-9).
+    Archetypal analysis gives the initial archetypoids (BUILD), and then they are exchanged for other
+    samples while that lowers the loss (SWAP). The time of SWAP grows with the square of the number of
+    samples. For large data, use `subsample_size` to run it only on subsamples, as in the ADALARA
+    algorithm [2]_.
 
     Parameters
     ----------
@@ -33,13 +33,14 @@ class ADA(SamplesAA):
         the following: 'uniform', 'furthest_sum', 'furthest_first' or 'aa_plus_plus'.
         See :ref:`initialization-methods`.
     n_init : int, default=1
-        Number of time the archetype analysis algorithm will be run with different
+        Number of times the algorithm will be run with different
         initializations. The final results will be the best output of n_init consecutive runs.
     save_init : bool, default=False
-        If True, save the initial archetypes in the attribute `archetypes_init_`,
+        If True, save the initial archetypes in `archetypes_init_` and `arch_coefficients_init_`.
     method: str, default='pgd'
         The optimization method of the archetypal analysis that gives the initial archetypoids,
-        must be one of the following: 'nnls', 'pgd', 'normalized_pgd', 'active_set'. See :ref:`optimization-methods`.
+        must be one of the following: 'nnls', 'pgd', 'normalized_pgd', 'active_set'.
+        See :ref:`optimization-methods`.
     method_params : dict, default=None
         Additional arguments to pass to the optimization method. See :ref:`optimization-methods`.
     subsample_size : int, default=None
@@ -73,12 +74,21 @@ class ADA(SamplesAA):
         The similarity degree of each archetype to each sample. Also available as `C_`.
         It has shape `(n_archetypes, n_samples)`.
     labels_ : np.ndarray
-        The label of each sample. It is the index of the closest archetype.
+        The label of each sample. It is the archetype with the largest coefficient.
         It has shape `(n_samples,)`.
     loss_ : list
         The loss after each exchange or, with `subsample_size`, after each subsample.
     rss_ : float
         The residual sum of squares of the fitted data.
+
+    References
+    ----------
+    .. [1] Vinué, G., Epifanio, I. and Alemany, S. (2015). Archetypoids: A new approach to define
+           representative archetypal data. Computational Statistics & Data Analysis, 87, 102-115.
+           https://doi.org/10.1016/j.csda.2015.01.018
+    .. [2] Vinué, G. and Epifanio, I. (2021). Robust archetypoids for anomaly detection in big
+           functional data. Advances in Data Analysis and Classification, 15(2), 437-462.
+           https://doi.org/10.1007/s11634-020-00412-9
     """
 
     _parameter_constraints: dict = {

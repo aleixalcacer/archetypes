@@ -5,7 +5,8 @@ import pytest
 from sklearn.datasets import load_wine
 
 from archetypes import ADA
-from archetypes.numpy._swap import _best_swap, assign, solve_simplex
+from archetypes.numpy._active_set import solve_simplex
+from archetypes.numpy._swap import _best_swap, assign
 
 
 @pytest.mark.parametrize("k", [1, 2, 4, 8])

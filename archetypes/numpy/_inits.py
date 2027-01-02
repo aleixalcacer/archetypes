@@ -13,10 +13,16 @@ from ._pgd import solve_coefficients
 
 
 def uniform(X, k, random_state):
+    """Random samples."""
     return random_state.choice(X.shape[0], k, replace=False)
 
 
 def furthest_first(X, k, random_state):
+    """
+    Each sample is the furthest from the closest of the previous ones.
+
+    Gonzalez (1985), https://doi.org/10.1016/0304-3975(85)90224-5
+    """
     ind = [random_state.choice(X.shape[0])]
     closest = _distances(X, ind[0])
     for _ in range(k - 1):
@@ -26,6 +32,7 @@ def furthest_first(X, k, random_state):
 
 
 def furthest_sum(X, k, random_state):
+    """Furthest sum in the space of X."""
     return _furthest_sum(X.shape[0], k, lambda i: _distances(X, i), random_state)
 
 
@@ -38,7 +45,11 @@ def furthest_sum_kernel(K, k, random_state):
 
 
 def _furthest_sum(n, k, distances, random_state):
-    # Mørup and Hansen (2012), https://doi.org/10.1016/j.neucom.2011.06.033
+    """
+    Each sample has the largest sum of distances to the previous ones.
+
+    Mørup and Hansen (2012), https://doi.org/10.1016/j.neucom.2011.06.033
+    """
     first = random_state.choice(n)
     ind = [first]
     total = distances(first)
@@ -52,6 +63,7 @@ def _furthest_sum(n, k, distances, random_state):
 
 
 def aa_plus_plus(X, k, random_state):
+    """AA++ in the space of X."""
     return _aa_plus_plus(X.shape[0], k, lambda ind: _sq_distances_to_hull(X, X[ind]), random_state)
 
 
@@ -67,7 +79,12 @@ def aa_plus_plus_kernel(K, k, random_state):
 
 
 def _aa_plus_plus(n, k, sq_distances, random_state):
-    # Mair and Sjölund (2024), https://doi.org/10.48550/arXiv.2301.13748
+    """
+    Each sample is random, with probability proportional to its squared distance to the convex hull of
+    the previous ones.
+
+    Mair and Sjölund (2024), https://doi.org/10.48550/arXiv.2301.13748
+    """
     ind = [random_state.choice(n)]
     for _ in range(k - 1):
         p = sq_distances(ind)

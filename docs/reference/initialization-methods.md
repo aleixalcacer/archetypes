@@ -11,25 +11,23 @@ The available initialization methods are:
 
 ## Uniform
 
-The Uniform method is the simplest approach, initializing the archetypes by randomly selecting data points
+`init="uniform"`. The Uniform method is the simplest approach, initializing the archetypes by randomly selecting data points
 uniformly across the dataset.
 
 ## Furthest First
 
-The Furthest First {cite:p}`gonzalez_clustering_1985` algorithm starts by randomly selecting the first center or archetype.
+`init="furthest_first"`, not available in `KernelAA`. The Furthest First {cite:p}`gonzalez_clustering_1985` algorithm starts by randomly selecting the first center or archetype.
 It then iteratively adds the data point that is furthest from the nearest already selected center or archetype.
 
 ## Furthest Sum
 
-Furthest Sum {cite:p}`morup_archetypal_2012` is a modification of the Furthest First method.
+`init="furthest_sum"`. Furthest Sum {cite:p}`morup_archetypal_2012` is a modification of the Furthest First method.
 It sums the distances to all previously selected points to determine the next point.
-For improved performance, the initial randomly chosen point is usually discarded and replaced by a new point
+For improved performance, the initial randomly chosen point is discarded at the end and replaced by a new point
 selected using the same criteria.
 
 ## AA++
 
-The default. AA++ {cite:p}`mair_archetypal_2024` starts by selecting the first archetype randomly at uniform.
-The second archetype is chosen based on a distribution that assigns probabilities proportional to the distances
-from the first archetype.
-Subsequent archetypes are selected using a probability distribution where the likelihood of choosing a
-point is proportional to the minimum distance to the convex hull of the already chosen archetypes.
+`init="aa_plus_plus"`, the default. AA++ {cite:p}`mair_archetypal_2024` starts by selecting the first archetype randomly at uniform.
+Each of the others is a random point, with probability proportional to its squared distance to the convex hull of the
+archetypes already chosen. For the second one, it is the squared distance to the first archetype.

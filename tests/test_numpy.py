@@ -131,3 +131,23 @@ def test_ADA(method, method_params):
     assert trans_data.shape == (shape[0], n_archetypes)
     assert np.allclose(model.coefficients_.sum(axis=1), 1.0)
     assert np.allclose(trans_data.sum(axis=1), 1.0)
+
+
+def test_normalization_keeps_the_zeros():
+    x = np.array([[2.0, 2, 0, -1], [-1, -2, -3, -4]])
+    l1_normalize_proj(x)
+    np.testing.assert_array_equal(x, [[0.5, 0.5, 0, 0], [0.25, 0.25, 0.25, 0.25]])
+
+
+@pytest.mark.parametrize("method", ["nnls", "normalized_pgd", "pgd", "active_set"])
+def test_archetypes_are_mixtures_of_a_few_samples(method):
+    X = np.random.default_rng(0).uniform(size=(200, 2))
+    model = AA(3, method=method, random_state=0).fit(X)
+    assert np.count_nonzero(model.arch_coefficients_) < 30
+
+
+@pytest.mark.parametrize("scale", [1e-4, 1e4])
+def test_nnls_does_not_depend_on_units(scale):
+    X = np.random.default_rng(0).uniform(size=(50, 3))
+    model, scaled = (AA(3, method="nnls", random_state=0).fit(data) for data in (X, scale * X))
+    np.testing.assert_allclose(scaled.coefficients_, model.coefficients_, atol=1e-6)
