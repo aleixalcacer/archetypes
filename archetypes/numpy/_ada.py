@@ -39,7 +39,7 @@ class ADA(SamplesAA):
         If True, save the initial archetypes in the attribute `archetypes_init_`,
     method: str, default='pgd'
         The optimization method of the archetypal analysis that gives the initial archetypoids,
-        must be one of the following: 'nnls', 'pgd', 'normalized_pgd'. See :ref:`optimization-methods`.
+        must be one of the following: 'nnls', 'pgd', 'normalized_pgd', 'active_set'. See :ref:`optimization-methods`.
     method_params : dict, default=None
         Additional arguments to pass to the optimization method. See :ref:`optimization-methods`.
     subsample_size : int, default=None
@@ -84,7 +84,10 @@ class ADA(SamplesAA):
     _parameter_constraints: dict = {
         **SamplesAA._parameter_constraints,
         "method": [
-            StrOptions({"nnls", "pgd", "normalized_pgd", "pseudo_pgd"}, deprecated={"pseudo_pgd"})
+            StrOptions(
+                {"nnls", "pgd", "normalized_pgd", "active_set", "pseudo_pgd"},
+                deprecated={"pseudo_pgd"},
+            )
         ],
         "subsample_size": [Interval(Integral, 1, None, closed="left"), None],
         "n_subsamples": [Interval(Integral, 1, None, closed="left")],

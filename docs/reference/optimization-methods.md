@@ -25,6 +25,7 @@ AA(n_archetypes=3, method="pgd", method_params={"step_shrinkage": 0.8})
 | `pgd`            | All the models |
 | `normalized_pgd` | All the models |
 | `nnls`           | `AA` and `ADA` |
+| `active_set`     | `AA` and `ADA` |
 
 In a fitted model:
 
@@ -70,3 +71,13 @@ least squares problem, with an extra equation that makes it sum to one. It does 
 |----------------------|-------|---------|----------------------------------------------------------------------------------|
 | `sum_to_one_weight`  | float | 100.0   | The weight of the equation that makes the rows sum to one.                       |
 | `max_iter`           | int   | None    | The maximum number of iterations of each problem, see {func}`scipy.optimize.nnls`. |
+
+## Active Set
+
+`method="active_set"`. The algorithm of {cite:t}`chen_fast_2014`. Each iteration solves $S$ exactly, and then each
+archetype exactly with the others fixed. An archetype is a mixture of a few samples, so the problem is solved only on
+them, adding and dropping samples until no other one helps. An archetype that no sample uses is replaced by the sample
+with the largest residual.
+
+It needs fewer iterations than the gradient methods and is more precise, but each iteration is slower. It has no
+parameters and does not support sparse data.

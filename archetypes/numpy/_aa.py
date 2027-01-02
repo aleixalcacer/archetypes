@@ -4,9 +4,13 @@ from sklearn.utils._param_validation import StrOptions
 from sklearn.utils.validation import validate_data
 
 from ..utils import nnls
+from ._active_set import fit_active_set
 from ._base import SamplesAA
 from ._nnls import fit_nnls
 from ._pgd import centered_gram, fit_gram, solve_coefficients
+from ._swap import solve_simplex
+
+DENSE_METHODS = ("nnls", "active_set")
 
 
 class AA(SamplesAA):
@@ -33,7 +37,7 @@ class AA(SamplesAA):
         If True, save the initial archetypes in the attribute `archetypes_init_`,
     method: str, default='pgd'
         The optimization method to use for the archetypes and the coefficients,
-        must be one of the following: 'nnls', 'pgd', 'normalized_pgd'. See :ref:`optimization-methods`.
+        must be one of the following: 'nnls', 'pgd', 'normalized_pgd', 'active_set'. See :ref:`optimization-methods`.
     method_params : dict, default=None
         Additional arguments to pass to the optimization method. See :ref:`optimization-methods`.
     verbose : bool, default=False
@@ -71,18 +75,21 @@ class AA(SamplesAA):
     _parameter_constraints: dict = {
         **SamplesAA._parameter_constraints,
         "method": [
-            StrOptions({"nnls", "pgd", "normalized_pgd", "pseudo_pgd"}, deprecated={"pseudo_pgd"})
+            StrOptions(
+                {"nnls", "pgd", "normalized_pgd", "active_set", "pseudo_pgd"},
+                deprecated={"pseudo_pgd"},
+            )
         ],
     }
 
     def __sklearn_tags__(self):
         tags = super().__sklearn_tags__()
-        tags.input_tags.sparse = self.method != "nnls"
+        tags.input_tags.sparse = self.method not in DENSE_METHODS
         return tags
 
     def _validate_data(self, X, reset=True):
-        if self.method == "nnls" and sp.issparse(X):
-            raise ValueError("NNLS method does not support sparse input.")
+        if self.method in DENSE_METHODS and sp.issparse(X):
+            raise ValueError(f"method={self.method!r} does not support sparse input.")
         return validate_data(
             self, X, dtype=[np.float64, np.float32], order="C", accept_sparse="csr", reset=reset
         )
@@ -95,13 +102,17 @@ class AA(SamplesAA):
             return nnls(X, self.archetypes_, **self._method_params())
         origin = self.archetypes_.mean(axis=0, dtype=np.float64)
         A = self.archetypes_ - origin
-        return solve_coefficients(X @ A.T - origin @ A.T, A @ A.T)
+        solve = solve_simplex if self.method == "active_set" else solve_coefficients
+        return solve(X @ A.T - origin @ A.T, A @ A.T)
 
 
 def fit_aa(X, S, C, *, method, **params):
     """Archetypal analysis from S and C. Returns S, C, the losses and whether they converged."""
-    if method == "nnls":
+    if method in DENSE_METHODS:
         X = X.astype(np.float64)
-        return fit_nnls(X - X.mean(axis=0), S, C, **params)
+        X -= X.mean(axis=0)
+        if method == "nnls":
+            return fit_nnls(X, S, C, **params)
+        return fit_active_set(X, S, C, **params.pop("method_params"), **params)
 
     return S, C, *fit_gram(S, C, *centered_gram(X), method=method, **params)

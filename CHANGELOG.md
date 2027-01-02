@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### New
+
+- `method="active_set"` in `AA` and `ADA`, the algorithm of [Chen et al. (2014)](https://doi.org/10.1109/CVPR.2014.192).
+  It is more precise than the gradient methods, but usually slower. It only takes dense data.
+
 ### Names that change
 
 The old names still work, with a `FutureWarning`, and will be removed in 0.16. The results are the same.
@@ -26,6 +31,7 @@ The old names still work, with a `FutureWarning`, and will be removed in 0.16. T
 ### Fixed
 
 - `save_init=True` saves the initial archetypes of the best run, instead of the ones of the last run.
+- The coefficients of `ADA` sum to one also when the archetypoids are almost equal to the mean of the data.
 
 ## 0.14.0
 

@@ -17,6 +17,7 @@ from archetypes import AA, ADA, NAA, BiAA
         ("pgd", {"max_step_reductions": 20, "step_shrinkage": 0.8}),
         ("normalized_pgd", None),
         ("normalized_pgd", {"max_step_reductions": 20, "step_shrinkage": 0.8}),
+        ("active_set", None),
     ],
 )
 @pytest.mark.parametrize("data_format", ["dense", "sparse"])
@@ -25,8 +26,8 @@ def test_AA(method, method_params, data_format):
     data = np.random.uniform(size=(shape))
 
     if data_format == "sparse":
-        if method == "nnls":
-            pytest.skip("nnls does not support sparse input")
+        if method in ("nnls", "active_set"):
+            pytest.skip(f"{method} does not support sparse input")
         data = csr_matrix(data)
 
     n_archetypes = 4
@@ -112,6 +113,7 @@ def test_projection(proj_func):
     [
         ("nnls", None),
         ("nnls", {"max_iter": 100, "sum_to_one_weight": 10}),
+        ("active_set", None),
     ],
 )
 def test_ADA(method, method_params):
