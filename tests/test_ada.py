@@ -33,6 +33,20 @@ def test_solve_simplex_with_repeated_archetypes():
     np.testing.assert_allclose(np.sum((X - A @ D) ** 2), assign(X, [0, 1, 2])[1], rtol=1e-6)
 
 
+def test_solve_simplex_drops_coefficients_that_are_almost_zero(monkeypatch):
+    A = np.array([[0.0, 0], [1, 0], [0, 1]])
+    # some of these coefficients are positive, but small enough to be dropped
+    X = np.column_stack([np.full(4001, 0.5), np.linspace(-2e-12, 2e-12, 4001)])
+    rounds = []
+    solve = np.linalg.solve
+    monkeypatch.setattr(np.linalg, "solve", lambda *args: rounds.append(1) or solve(*args))
+
+    S = solve_simplex(X @ A.T, A @ A.T, np.full((4001, 3), 1 / 3))
+
+    np.testing.assert_allclose(S @ A, X, atol=1e-11)
+    assert len(rounds) < 10
+
+
 @pytest.mark.parametrize("k", [1, 3])
 def test_solve_simplex_with_archetypes_almost_at_the_origin(k):
     rng = np.random.default_rng(0)

@@ -14,7 +14,7 @@ def fit_nnls(X, S, C, *, method_params, **params):
         X,
         S,
         C,
-        solve_S=lambda A: nnls(X, A, **method_params),
+        solve_S=lambda A, S: nnls(X, A, **method_params),
         solve_c=lambda target, c: nnls(target[None], X, **method_params)[0],
         **params,
     )
