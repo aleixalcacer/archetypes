@@ -32,6 +32,17 @@ def test_solve_simplex_with_repeated_archetypes():
     np.testing.assert_allclose(np.sum((X - A @ D) ** 2), assign(X, [0, 1, 2])[1], rtol=1e-6)
 
 
+@pytest.mark.parametrize("k", [1, 3])
+def test_solve_simplex_with_archetypes_almost_at_the_origin(k):
+    rng = np.random.default_rng(0)
+    X, A = rng.normal(size=(50, 4)), 1e-16 * rng.normal(size=(k, 4))
+
+    S = solve_simplex(X @ A.T, A @ A.T)
+
+    assert S.min() >= 0
+    np.testing.assert_allclose(S.sum(axis=1), 1)
+
+
 @pytest.mark.parametrize("seed", range(5))
 def test_best_swap_is_the_best_of_all(seed):
     rng = np.random.default_rng(seed)

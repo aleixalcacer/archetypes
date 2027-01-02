@@ -27,6 +27,8 @@ def solve_simplex(XAt, gram, S=None):
     became negative or adds the one that helps the most.
     """
     n, k = XAt.shape
+    if k == 1:
+        return np.ones((n, 1))
     diag = np.arange(k)
     if S is None:  # closest archetype
         S = np.zeros((n, k))
@@ -72,7 +74,9 @@ def solve_simplex(XAt, gram, S=None):
         if rows.size == 0:
             break
 
-    return S
+    # rounding spoils the sum if the archetypes are almost at the origin, compared with X
+    total = S.sum(axis=1, keepdims=True)
+    return np.divide(S, total, out=S, where=np.abs(total - 1) > 1e-9)
 
 
 def _residuals(S, XAt, gram, sq_norms):

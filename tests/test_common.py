@@ -32,7 +32,9 @@ def as_list(A):
     return A if isinstance(A, list) else [A]
 
 
-@parametrize_with_checks([AA(2), AA(2, method="nnls"), ADA(2), KernelAA(2)])
+@parametrize_with_checks(
+    [AA(2), AA(2, method="nnls"), AA(2, method="active_set"), ADA(2), KernelAA(2)]
+)
 def test_scikit_learn_api(estimator, check):
     check(estimator)
 
